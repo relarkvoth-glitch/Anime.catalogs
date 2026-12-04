@@ -10,16 +10,16 @@ const IMG = 'https://image.tmdb.org/t/p';
 // TMDB watch-provider ids, and TV network ids for "originals".
 const SERVICES = {
   netflix: { provider: '8', network: '213' },
-  prime: { provider: '9|119', network: '1024' },
+  prime: { provider: '9', network: '1024' },
   disney: { provider: '337', network: '2739' },
-  hbo: { provider: '1899|384', network: '3186|49' },
+  hbo: { provider: '1899', network: '3186|49' },
   hulu: { provider: '15', network: '453' },
   apple: { provider: '350', network: '2552' },
-  paramount: { provider: '531', network: '4330' },
+  paramount: { provider: '2303|2616', network: '4330' },
   peacock: { provider: '386|387', network: '3353' },
   crunchyroll: { provider: '283', network: '1112' },
-  hidive: { provider: '430', network: '2384' },
-  shudder: { provider: '99', network: '1371' },
+  hidive: { provider: '430' },
+  shudder: { provider: '99' },
   discovery: { provider: '520', network: '4883' },
   mgm: { provider: '34', network: '6219' },
 };
@@ -60,7 +60,7 @@ export async function tmdbCatalog(key, extra, cfg, page = 0) {
   const dateField = media === 'movie' ? 'primary_release_date' : 'first_air_date';
 
   const params = { page: String(page + 1), include_adult: 'false', language: 'en-US' };
-  if (variant === 'originals' && media === 'tv') {
+  if (variant === 'originals' && media === 'tv' && svc.network) {
     params.with_networks = svc.network;
     params.sort_by = 'popularity.desc';
   } else {
