@@ -2,6 +2,7 @@
 // Watchlists need a Client ID plus a user access token (PIN login on the
 // configure page). Create an app at https://simkl.com/settings/developer/
 import { fetchJson, memo, PAGE_SIZE } from '../util.js';
+import { simklFetch, simklConnected, simklIdentity } from '../simkl-auth.js';
 
 const API = 'https://api.simkl.com';
 const DATA = 'https://data.simkl.in/discover/trending/anime';
@@ -95,10 +96,10 @@ export async function simklCatalog(key, { genre }, cfg, page = 0) {
 }
 
 async function simklList(status, page, cfg) {
-  if (!cfg.simklClientId || !cfg.simklToken) return EMPTY;
+  if (!simklConnected(cfg)) return EMPTY;
   const url = `${API}/sync/all-items/anime/${status}?${params(cfg)}`;
-  const json = await memo(`simkl:list:${status}:${cfg.simklToken.slice(-10)}`, 10 * 60e3, () =>
-    fetchJson(url, { headers: { Authorization: `Bearer ${cfg.simklToken}` }, timeout: 15000 }),
+  const json = await memo(`simkl:list:${status}:${simklIdentity(cfg)}`, 10 * 60e3, () =>
+    simklFetch(cfg, url, { timeout: 15000 }),
   );
   const res = pageOf(json?.anime || [], page);
   const items = res.items.map((it) => {
@@ -125,13 +126,10 @@ export async function simklPinCheck(clientId, code) {
 
 // Used by the configure page check line.
 export async function verifySimkl(cfg) {
-  if (!cfg.simklToken) return { ok: true, message: 'Trending works without an account. Connect to add your watchlists' };
+  if (!cfg.simklToken && !cfg.simklRefresh) return { ok: true, message: 'Trending works without an account. Connect to add your watchlists' };
   if (!cfg.simklClientId) return { ok: false, message: 'Missing Simkl app ID' };
   try {
-    const json = await fetchJson(`${API}/users/settings?${params(cfg)}`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${cfg.simklToken}` },
-    });
+    const json = await simklFetch(cfg, `${API}/users/settings?${params(cfg)}`, { method: 'POST' });
     return { ok: true, message: `Connected as ${json?.user?.name || 'your Simkl account'}` };
   } catch (err) {
     if (err.status === 412) return { ok: false, message: 'Simkl does not recognise this app ID' };

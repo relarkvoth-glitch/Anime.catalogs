@@ -6,6 +6,7 @@ import { fetchJson, memo, PAGE_SIZE } from '../util.js';
 import { publicList } from './mal.js';
 import { toItem as anilistToItem } from './anilist.js';
 import { loadMapping } from '../mapping.js';
+import { simklFetch, simklConnected, simklIdentity } from '../simkl-auth.js';
 
 export const BYW_SLOTS = 3;
 const ANILIST = 'https://graphql.anilist.co';
@@ -32,10 +33,7 @@ async function gql(query, variables, token) {
 
 async function fromSimkl(cfg) {
   const p = new URLSearchParams({ client_id: cfg.simklClientId, ...APP });
-  const json = await fetchJson(`${SIMKL}/sync/all-items/anime?${p}`, {
-    headers: { Authorization: `Bearer ${cfg.simklToken}` },
-    timeout: 15000,
-  });
+  const json = await simklFetch(cfg, `${SIMKL}/sync/all-items/anime?${p}`, { timeout: 15000 });
   const items = (json?.anime || []).filter((it) => it.last_watched_at && it.status !== 'plantowatch');
   items.sort((a, b) => String(b.last_watched_at).localeCompare(String(a.last_watched_at)));
   const seen = new Set();
@@ -89,10 +87,10 @@ async function fromMal(cfg) {
 }
 
 export function history(cfg) {
-  const key = `byw:hist:${cfg.simklToken ? 's' + cfg.simklToken.slice(-8) : ''}:${cfg.anilistUser || ''}:${cfg.anilistToken ? 't' : ''}:${cfg.malUser || ''}`;
+  const key = `byw:hist:${simklIdentity(cfg)}:${cfg.anilistUser || ''}:${cfg.anilistToken ? 't' : ''}:${cfg.malUser || ''}`;
   return memo(key, 10 * 60e3, async () => {
     const sources = [];
-    if (cfg.simklToken && cfg.simklClientId) sources.push(fromSimkl);
+    if (simklConnected(cfg)) sources.push(fromSimkl);
     if (cfg.anilistUser || cfg.anilistToken) sources.push(fromAnilist);
     if (cfg.malUser) sources.push(fromMal);
     for (const src of sources) {

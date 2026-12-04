@@ -145,6 +145,7 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {} }) {
         <button type="button" id="simklLogout" hidden>Disconnect</button>
       </div>
       <input type="hidden" id="simklToken">
+      <input type="hidden" id="simklRefresh">
       <div class="pin" id="simklPin" hidden></div>
       <div class="check" id="check-simkl"></div>
       <details id="simklAppBox">
@@ -229,8 +230,8 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {} }) {
   const CFG = JSON.parse(document.getElementById('configData').textContent);
   const SERVER = JSON.parse(document.getElementById('serverData').textContent);
   const FIELD_LABEL = { malClientId: 'MAL Client ID', malUser: 'MAL username', anilistUser: 'AniList username',
-    anilistToken: 'AniList token', simklClientId: 'Simkl app ID', simklToken: 'Simkl connection', tvdbKey: 'TVDB key', extUrl: 'addon link' };
-  const FIELDS = ['anilistUser', 'anilistToken', 'malClientId', 'malUser', 'simklClientId', 'simklToken', 'tvdbKey', 'tvdbPin', 'extUrl'];
+    anilistToken: 'AniList token', simklClientId: 'Simkl app ID', simklToken: 'Simkl connection', simklRefresh: 'Simkl connection', tvdbKey: 'TVDB key', extUrl: 'addon link' };
+  const FIELDS = ['anilistUser', 'anilistToken', 'malClientId', 'malUser', 'simklClientId', 'simklToken', 'simklRefresh', 'tvdbKey', 'tvdbPin', 'extUrl'];
   const $ = (id) => document.getElementById(id);
 
   // Order: enabled catalogs in saved order first, then the rest.
@@ -315,9 +316,9 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {} }) {
   const CHECK_FIELDS = {
     anilist: ['anilistUser', 'anilistToken'],
     mal: ['malUser', 'malClientId'],
-    simkl: ['simklToken', 'simklClientId'],
+    simkl: ['simklToken', 'simklRefresh', 'simklClientId'],
     tvdb: ['tvdbKey', 'tvdbPin'],
-    byw: ['anilistUser', 'anilistToken', 'malUser', 'simklToken', 'simklClientId'],
+    byw: ['anilistUser', 'anilistToken', 'malUser', 'simklToken', 'simklRefresh', 'simklClientId'],
   };
   function showCheck(id, state, message) {
     const el = $(id);
@@ -363,12 +364,13 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {} }) {
   }
   if (!SERVER.simklClientId) $('simklAppBox').open = true;
   function refreshSimklButtons() {
-    const connected = !!val('simklToken');
+    const connected = !!(val('simklToken') || val('simklRefresh'));
     $('simklLogin').textContent = connected ? 'Reconnect Simkl' : 'Connect Simkl';
     $('simklLogout').hidden = !connected;
   }
   $('simklLogout').onclick = () => {
     $('simklToken').value = '';
+    $('simklRefresh').value = '';
     $('simklPin').hidden = true;
     refreshSimklButtons(); renderCats(); update(); runCheck('simkl'); runCheck('byw');
   };
@@ -384,7 +386,61 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {} }) {
 
   // Simkl PIN login
   let pinTimer;
+  let deviceTimer;
+  function simklConnected() {
+    $('simklPin').hidden = true;
+    refreshSimklButtons(); renderCats(); update(); runCheck('simkl'); runCheck('byw');
+  }
+  // Newer Simkl apps: device flow. Older apps fall back to the PIN flow below.
   $('simklLogin').onclick = async () => {
+    const clientId = val('simklClientId');
+    const box = $('simklPin');
+    box.hidden = false;
+    if (!clientId && !SERVER.simklClientId) return simklPinLogin();
+    clearTimeout(deviceTimer);
+    box.textContent = 'Getting a code…';
+    try {
+      const r = await fetch('/api/simkl/device', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(clientId ? { client_id: clientId } : {}) });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || r.status);
+      if (!d.v2) return simklPinLogin();
+      box.innerHTML = '<a class="btn primary" target="_blank" rel="noopener" style="margin:6px 0"></a>' +
+        '<div>Tap the button, sign in to Simkl if asked, and tap Allow. Then come back here; this page notices by itself.</div>' +
+        '<div style="margin-top:6px">Code, if Simkl asks for one: <code></code></div>';
+      const a = box.querySelector('a');
+      a.href = d.verification_uri_complete || d.verification_uri;
+      a.textContent = 'Approve on simkl.com';
+      box.querySelector('code').textContent = d.user_code;
+      let every = Math.max(5, d.interval || 5) * 1000;
+      const deadline = Date.now() + Math.min(d.expires_in || 900, 600) * 1000;
+      const poll = async () => {
+        if (Date.now() > deadline) { box.textContent = 'The code expired. Tap Connect again.'; return; }
+        try {
+          const pr = await fetch('/api/simkl/device/poll', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(clientId ? { client_id: clientId, handle: d.handle } : { handle: d.handle }) });
+          const p = await pr.json();
+          if (p.state === 'ok' && p.refresh_token) {
+            $('simklRefresh').value = p.refresh_token;
+            $('simklToken').value = '';
+            return simklConnected();
+          }
+          if (p.state === 'expired') { box.textContent = 'The code expired. Tap Connect again.'; return; }
+          if (p.state === 'slow_down') every += 5000;
+          if (!pr.ok) throw new Error(p.error || pr.status);
+        } catch (e) {
+          box.textContent = 'Simkl login failed: ' + e.message;
+          return;
+        }
+        deviceTimer = setTimeout(poll, every);
+      };
+      deviceTimer = setTimeout(poll, every);
+    } catch (e) {
+      box.textContent = 'Simkl login failed: ' + e.message;
+    }
+  };
+
+  async function simklPinLogin() {
     const clientId = val('simklClientId');
     const box = $('simklPin');
     box.hidden = false;
@@ -412,6 +468,7 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {} }) {
         if (c.result === 'OK' && c.access_token) {
           clearInterval(pinTimer);
           $('simklToken').value = c.access_token;
+          $('simklRefresh').value = '';
           box.hidden = true;
           refreshSimklButtons(); renderCats(); update(); runCheck('simkl'); runCheck('byw');
         } else if (c.device_code) {
@@ -421,7 +478,7 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {} }) {
     } catch (e) {
       box.textContent = 'Simkl login failed: ' + e.message;
     }
-  };
+  }
 
   // Import from another addon
   async function loadExt(fresh) {

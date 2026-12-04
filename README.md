@@ -52,7 +52,7 @@ To change settings later, open the configure page from the addon's settings butt
 
 No key is required. Keys you add in the Vercel project (Settings, Environment Variables) are used for everyone who installs from this deployment and never appear on the configure page or in addon links:
 
-- `SIMKL_CLIENT_ID`: Simkl app ID. With it, "Connect Simkl" is a single tap. Create an app at [simkl.com/settings/developer/new](https://simkl.com/settings/developer/new/) with redirect URI `urn:ietf:wg:oauth:2.0:oob`.
+- `SIMKL_CLIENT_ID`: Simkl app ID. With it, "Connect Simkl" is a single tap. Create an app at [simkl.com/settings/developer/new](https://simkl.com/settings/developer/new/). Newer (AUTH V2) apps sign in with Simkl's device flow; the addon link keeps the refresh token and the addon renews the 7-day access token by itself, storing the current one in the Blob store so all server instances share it. Older apps use the PIN flow.
 - `MAL_CLIENT_ID`: use MyAnimeList's official API instead of its public pages ([myanimelist.net/apiconfig](https://myanimelist.net/apiconfig), App Type "other").
 - `TVDB_API_KEY` and `TVDB_PIN`: turn on the TVDB catalogs ([thetvdb.com/api-information](https://thetvdb.com/api-information)).
 

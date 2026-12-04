@@ -12,6 +12,7 @@ import { bywCatalog, bywStatus } from './providers/byw.js';
 import { nativeFor, nativeExtra } from './providers/fallback.js';
 import { tmdbCatalog } from './providers/tmdb.js';
 import { backupCatalog, backupSources, saveBackup } from './backup.js';
+import { deviceStart, devicePoll } from './simkl-auth.js';
 import { renderConfigure } from './configure-page.js';
 import { isExternalId, parseExternalId, externalCatalog, findExternal, listRemoteCatalogs, validManifestUrl } from './providers/external.js';
 import { LOGO_SVG } from './logo.js';
@@ -217,7 +218,7 @@ export async function handle(req, res) {
       const body = await readBody(req);
       if (body.service === 'byw') {
         const cfgB = effectiveConfig(normalizeConfig(body));
-        const linked = !!(cfgB.anilistUser || cfgB.anilistToken || cfgB.malUser || cfgB.simklToken);
+        const linked = !!(cfgB.anilistUser || cfgB.anilistToken || cfgB.malUser || cfgB.simklToken || cfgB.simklRefresh);
         const titles = linked ? await bywStatus(cfgB).catch(() => []) : [];
         const result = titles.length
           ? { ok: true, message: 'Because you watched rows: ' + titles.join(' · ') }
@@ -230,6 +231,26 @@ export async function handle(req, res) {
       if (!fn) return send(res, 400, { ok: false, message: 'Unknown service' });
       const result = await fn(effectiveConfig(normalizeConfig(body)));
       return send(res, 200, result, { 'Cache-Control': 'no-store' });
+    }
+    // Simkl sign-in, newer apps (device flow)
+    if (path === '/api/simkl/device' && req.method === 'POST') {
+      const body = await readBody(req);
+      const clientId = body.client_id || process.env.SIMKL_CLIENT_ID;
+      if (!clientId) return send(res, 400, { error: 'Add the Simkl app ID first' });
+      try {
+        return send(res, 200, await deviceStart(clientId), { 'Cache-Control': 'no-store' });
+      } catch (err) {
+        return send(res, 502, { error: err.message });
+      }
+    }
+    if (path === '/api/simkl/device/poll' && req.method === 'POST') {
+      const body = await readBody(req);
+      const clientId = body.client_id || process.env.SIMKL_CLIENT_ID;
+      try {
+        return send(res, 200, await devicePoll(clientId, String(body.handle || '')), { 'Cache-Control': 'no-store' });
+      } catch (err) {
+        return send(res, 502, { error: err.message });
+      }
     }
     if (path === '/api/simkl/pin') {
       const clientId = url.searchParams.get('client_id') || process.env.SIMKL_CLIENT_ID;

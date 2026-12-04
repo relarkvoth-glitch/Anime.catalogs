@@ -15,9 +15,9 @@ const genre = (options) => ({ name: 'genre', isRequired: false, options });
 // that must all be filled in. Example: [['a'], ['b', 'c']] = a OR (b AND c).
 const MAL_USER = [['malUser']];
 const ANILIST_USER = [['anilistUser'], ['anilistToken']];
-const SIMKL_USER = [['simklToken', 'simklClientId']];
+const SIMKL_USER = [['simklToken', 'simklClientId'], ['simklRefresh', 'simklClientId']];
 const TVDB = [['tvdbKey']];
-const ANY_HISTORY = [['anilistUser'], ['anilistToken'], ['malUser'], ['simklToken', 'simklClientId']];
+const ANY_HISTORY = [['anilistUser'], ['anilistToken'], ['malUser'], ['simklToken', 'simklClientId'], ['simklRefresh', 'simklClientId']];
 
 // Keys set once on the server (Vercel environment variables). They are used
 // when the addon URL does not carry its own, and never shown on the page.
@@ -103,7 +103,7 @@ export const DEFAULT_CONFIG = {
   provideMeta: true,
 };
 
-const SECRET_FIELDS = ['anilistUser', 'anilistToken', 'malClientId', 'malUser', 'simklClientId', 'simklToken', 'tvdbKey', 'tvdbPin'];
+const SECRET_FIELDS = ['anilistUser', 'anilistToken', 'malClientId', 'malUser', 'simklClientId', 'simklToken', 'simklRefresh', 'tvdbKey', 'tvdbPin'];
 
 export function normalizeConfig(raw = {}) {
   const cfg = { ...DEFAULT_CONFIG };
