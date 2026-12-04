@@ -114,10 +114,12 @@ function parseRanking(html) {
     .filter((x) => x.mal);
 }
 
-function parseSeason(html) {
-  // Only the "TV (New)" section, ordered by MAL members like the official API.
-  const cut = html.indexOf('>TV (Continuing)<');
-  const part = cut > 0 ? html.slice(0, cut) : html;
+// section: 'TV (New)' or 'Movie'. Ordered by MAL members like the official API.
+function parseSeason(html, section = 'TV (New)') {
+  const start = html.indexOf(`<div class="anime-header">${section}</div>`);
+  if (start < 0) return [];
+  const next = html.indexOf('<div class="anime-header">', start + 30);
+  const part = html.slice(start, next > 0 ? next : undefined);
   return part
     .split('js-seasonal-anime ')
     .slice(1)
@@ -127,10 +129,19 @@ function parseSeason(html) {
       thumb: b.match(/(?:data-src|src)="(https:\/\/cdn\.myanimelist\.net\/[^"]+\/images\/anime\/[^"]+)"/)?.[1],
       members: Number(b.match(/js-members">(\d+)</)?.[1] || 0),
       score: parseFloat(b.match(/js-score">([\d.]+)</)?.[1]) || undefined,
-      kind: 'TV',
+      kind: section === 'Movie' ? 'Movie' : 'TV',
     }))
     .filter((x) => x.mal)
     .sort((a, b) => b.members - a.members);
+}
+
+function shiftSeason({ season, year }, by) {
+  const order = ['WINTER', 'SPRING', 'SUMMER', 'FALL'];
+  let i = order.indexOf(season) + by;
+  let y = year;
+  if (i < 0) { i += 4; y -= 1; }
+  if (i > 3) { i -= 4; y += 1; }
+  return { season: order[i], year: y };
 }
 
 async function enrich(rows, cfg) {
@@ -161,8 +172,12 @@ async function enrich(rows, cfg) {
 async function webCatalog(key, cfg, pageNo) {
   let rows;
   let done;
-  if (key === 'season') {
-    const all = parseSeason(await page('https://myanimelist.net/anime/season'));
+  const seasonKey = key.match(/^(season|last_season|next_season)(_movies)?$/);
+  if (seasonKey) {
+    const offset = { season: 0, last_season: -1, next_season: 1 }[seasonKey[1]];
+    const s = shiftSeason(currentSeason(), offset);
+    const url = `https://myanimelist.net/anime/season/${s.year}/${s.season.toLowerCase()}`;
+    const all = parseSeason(await page(url), seasonKey[2] ? 'Movie' : 'TV (New)');
     rows = all.slice(pageNo * PAGE_SIZE, (pageNo + 1) * PAGE_SIZE);
     done = (pageNo + 1) * PAGE_SIZE >= all.length;
   } else {
@@ -219,7 +234,7 @@ async function feedCatalog(key, cfg, pageNo) {
 export async function malCatalog(key, extra, cfg, pageNo = 0) {
   const isList = key in LIST_STATUS;
   if (isList && !cfg.malUser) return EMPTY;
-  if (cfg.malClientId) {
+  if (cfg.malClientId && !/^(last_season|next_season)|_movies$/.test(key)) {
     try {
       return await officialCatalog(key, cfg, pageNo);
     } catch (err) {

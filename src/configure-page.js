@@ -175,7 +175,7 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {} }) {
         <button type="button" class="small" id="extLoad">Load</button>
       </div>
       <label style="display:flex;gap:8px;align-items:center;color:var(--text);margin-top:12px"><input type="checkbox" id="extTiles"> Keep its collection tiles working</label>
-      <p class="hint" style="margin:4px 0 0">Also serves the addon's filter-only catalogs (for example Prime Video or Top Rated by genre), so Nuvio collection tiles built on it keep working. They never appear as rows.</p>
+      <p class="hint" style="margin:4px 0 0">Also serves the addon's filter-only catalogs (for example Prime Video or Top Rated by genre), so Nuvio collection tiles built on it keep working. They never appear as rows. If the addon goes down, built-in equivalents and a daily saved copy take over.</p>
       <div class="check" id="check-ext"></div>
     </section>
   </div>

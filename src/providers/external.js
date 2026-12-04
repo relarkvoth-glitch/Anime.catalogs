@@ -2,6 +2,7 @@
 // catalog addon). The other addon's catalogs are listed on the configure page,
 // and the ones you pick are served through this addon unchanged.
 import { fetchJson, memo } from '../util.js';
+import { backupManifest } from '../backup.js';
 
 const PREFIX = 'x~';
 const ANIME_HINT = /anime|^mal_|crunchyroll|hidive|ghibli|kitsu|anilist/i;
@@ -50,8 +51,29 @@ function displayName(c) {
   return name;
 }
 
-export function remoteManifest(manifestUrl) {
-  return memo(`ext:manifest:${manifestUrl}`, 3600e3, () => fetchJson(manifestUrl, { timeout: 10000 }));
+// When the imported addon fails, remember it for 10 minutes so requests go
+// straight to the fallbacks instead of each waiting for a timeout.
+const downUntil = new Map();
+export const isDown = (manifestUrl) => (downUntil.get(manifestUrl) || 0) > Date.now();
+export const markDown = (manifestUrl) => downUntil.set(manifestUrl, Date.now() + 10 * 60e3);
+
+function liveManifest(manifestUrl) {
+  return memo(`ext:manifest:${manifestUrl}`, 3600e3, () => fetchJson(manifestUrl, { timeout: 8000 }));
+}
+
+// Live catalog list, or the last saved copy when the addon is down.
+export async function remoteManifest(manifestUrl) {
+  if (!isDown(manifestUrl)) {
+    try {
+      return await liveManifest(manifestUrl);
+    } catch (err) {
+      markDown(manifestUrl);
+      console.error('imported addon down:', err.message);
+    }
+  }
+  const saved = await backupManifest(manifestUrl);
+  if (saved) return saved;
+  throw new Error('imported addon unavailable and no saved copy');
 }
 
 // Catalog list for the configure page.
@@ -120,9 +142,16 @@ export async function findExternal(manifestUrl, type, remoteId, selectedIds, kee
 }
 
 export async function externalCatalog(manifestUrl, type, remoteId, extraStr) {
+  if (isDown(manifestUrl)) throw new Error('imported addon marked down');
   const url =
     `${baseOf(manifestUrl)}/catalog/${encodeURIComponent(type)}/${encodeURIComponent(remoteId)}` +
     `${extraStr ? '/' + extraStr : ''}.json`;
-  const json = await memo(`ext:catalog:${url}`, 15 * 60e3, () => fetchJson(url, { timeout: 15000 }));
-  return Array.isArray(json?.metas) ? json.metas : [];
+  try {
+    const json = await memo(`ext:catalog:${url}`, 15 * 60e3, () => fetchJson(url, { timeout: 10000 }));
+    if (!Array.isArray(json?.metas)) throw new Error('no metas in answer');
+    return json.metas;
+  } catch (err) {
+    if (!(err.status >= 400 && err.status < 500)) markDown(manifestUrl);
+    throw err;
+  }
 }

@@ -20,6 +20,11 @@ It runs on Vercel's free plan, so you do not need a server of your own.
 
 Imported catalogs keep their original IDs, and the imported addon's filter-only catalogs are served too, so Nuvio collection tiles built on that addon keep working after you uninstall it.
 
+If the imported addon stops answering, nothing goes blank. Each imported catalog falls back, in this order, to:
+
+1. a built-in equivalent: the anime catalogs (trending, popular, top rated, latest, upcoming, airing, MAL seasons, Studio Ghibli) come from AniList and MAL, and the streaming-service catalogs (Prime Video, Disney+, Crunchyroll and so on) come from TMDB when `TMDB_API_KEY` is set;
+2. the last saved copy. A daily job (04:23 UTC) saves the imported addon's catalog list and the first page of every catalog to private Vercel Blob storage. The saved list also keeps the catalogs listed, so collection tiles still find them.
+
 Every source on the configure page has a check line that tells you straight away whether your username, login or key works.
 
 AniList catalogs accept a genre filter in the app. You pick which catalogs appear, and in what order, on the configure page.
@@ -50,6 +55,9 @@ No key is required. Keys you add in the Vercel project (Settings, Environment Va
 - `SIMKL_CLIENT_ID`: Simkl app ID. With it, "Connect Simkl" is a single tap. Create an app at [simkl.com/settings/developer/new](https://simkl.com/settings/developer/new/) with redirect URI `urn:ietf:wg:oauth:2.0:oob`.
 - `MAL_CLIENT_ID`: use MyAnimeList's official API instead of its public pages ([myanimelist.net/apiconfig](https://myanimelist.net/apiconfig), App Type "other").
 - `TVDB_API_KEY` and `TVDB_PIN`: turn on the TVDB catalogs ([thetvdb.com/api-information](https://thetvdb.com/api-information)).
+
+- `TMDB_API_KEY`: live streaming-service catalogs as stand-ins for imported ones (themoviedb.org, Settings, API). `TMDB_REGION` sets the country (default `US`).
+- `BACKUP_ADDON_URLS`: manifest links of imported addons to back up daily, separated by spaces. Needs a Blob store connected to the project (`vercel blob create-store <name> --access private`) and `CRON_SECRET`.
 
 Redeploy after adding one.
 

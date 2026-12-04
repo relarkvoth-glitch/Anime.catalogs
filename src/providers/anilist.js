@@ -23,11 +23,12 @@ const FIELDS = `
 const PAGE_QUERY = `
 query ($page: Int, $perPage: Int, $sort: [MediaSort], $season: MediaSeason, $seasonYear: Int,
        $status: MediaStatus, $formats: [MediaFormat], $genre: String, $search: String,
-       $isAdult: Boolean, $ids: [Int]) {
+       $isAdult: Boolean, $ids: [Int], $startBefore: FuzzyDateInt, $minPopularity: Int) {
   Page(page: $page, perPage: $perPage) {
     pageInfo { hasNextPage }
     media(type: ANIME, sort: $sort, season: $season, seasonYear: $seasonYear, status: $status,
-          format_in: $formats, genre: $genre, search: $search, isAdult: $isAdult, id_in: $ids) {
+          format_in: $formats, genre: $genre, search: $search, isAdult: $isAdult, id_in: $ids,
+          startDate_lesser: $startBefore, popularity_greater: $minPopularity) {
       ${FIELDS}
     }
   }
@@ -58,6 +59,25 @@ function fetchPage(vars, page, token) {
   return memo(key, 30 * 60e3, async () => {
     const data = await gql(PAGE_QUERY, { ...vars, page, perPage: PAGE_SIZE }, token);
     return data.Page.media;
+  });
+}
+
+function todayFuzzy() {
+  const d = new Date();
+  return d.getUTCFullYear() * 10000 + (d.getUTCMonth() + 1) * 100 + d.getUTCDate();
+}
+
+function studioPage(studioId, page, token) {
+  return memo(`al:studio:${studioId}:${page}`, 24 * 3600e3, async () => {
+    const data = await gql(
+      `query ($id: Int, $page: Int) { Studio(id: $id) {
+        media(sort: [POPULARITY_DESC], isMain: true, page: $page, perPage: 50) {
+          pageInfo { hasNextPage } nodes { ${FIELDS} } } } }`,
+      { id: studioId, page: page + 1 },
+      token,
+    );
+    const m = data.Studio?.media;
+    return { media: (m?.nodes || []).filter((x) => !x.isAdult), hasNext: !!m?.pageInfo?.hasNextPage };
   });
 }
 
@@ -131,6 +151,38 @@ export async function anilistCatalog(key, { genre, search }, cfg, page = 0) {
     case 'top':
       media = await window({ ...base, sort: ['SCORE_DESC'], formats: SERIES_FORMATS });
       break;
+    case 'trending_movies':
+      media = await window({ ...base, sort: ['TRENDING_DESC', 'POPULARITY_DESC'], formats: MOVIE_FORMATS });
+      break;
+    case 'top_movies':
+      media = await window({ ...base, sort: ['SCORE_DESC'], formats: MOVIE_FORMATS, minPopularity: 5000 });
+      break;
+    case 'airing':
+      media = await window({ ...base, sort: ['POPULARITY_DESC'], status: 'RELEASING', formats: SERIES_FORMATS });
+      break;
+    case 'latest':
+    case 'latest_movies':
+      media = await window({
+        ...base,
+        sort: ['START_DATE_DESC'],
+        startBefore: todayFuzzy(),
+        minPopularity: key === 'latest' ? 3000 : 1500,
+        formats: key === 'latest' ? SERIES_FORMATS : MOVIE_FORMATS,
+      });
+      break;
+    case 'upcoming_all':
+    case 'upcoming_movies':
+      media = await window({
+        ...base,
+        sort: ['POPULARITY_DESC'],
+        status: 'NOT_YET_RELEASED',
+        formats: key === 'upcoming_all' ? SERIES_FORMATS : MOVIE_FORMATS,
+      });
+      break;
+    case 'ghibli': {
+      const res = await studioPage(21, page, token); // AniList studio 21 = Studio Ghibli
+      return { items: res.media.map((m) => toItem(m, cfg)), done: !res.hasNext };
+    }
     case 'movies':
       media = await window({ ...base, sort: ['POPULARITY_DESC'], formats: MOVIE_FORMATS });
       break;

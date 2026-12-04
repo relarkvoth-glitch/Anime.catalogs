@@ -9,6 +9,9 @@ import { resolveId } from './mapping.js';
 import { mapLimit, rating10, PAGE_SIZE } from './util.js';
 import { getMeta } from './providers/meta.js';
 import { bywCatalog, bywStatus } from './providers/byw.js';
+import { nativeFor, nativeExtra } from './providers/fallback.js';
+import { tmdbCatalog } from './providers/tmdb.js';
+import { backupCatalog, backupSources, saveBackup } from './backup.js';
 import { renderConfigure } from './configure-page.js';
 import { isExternalId, parseExternalId, externalCatalog, findExternal, listRemoteCatalogs, validManifestUrl } from './providers/external.js';
 import { LOGO_SVG } from './logo.js';
@@ -19,6 +22,7 @@ const PROVIDERS = {
   simkl: simklCatalog,
   tvdb: tvdbCatalog,
   byw: (key, extra, cfg, page) => bywCatalog(Number(key), cfg, page),
+  tmdb: tmdbCatalog,
 };
 const USER_LIST_KEYS = new Set(['watching', 'planning', 'plan_to_watch', 'plantowatch']);
 
@@ -99,9 +103,11 @@ async function collect(def, extra, cfg) {
   return out.slice(skip, want);
 }
 
-async function handleExternal(res, cfg, type, id, extraStr) {
+// Imported catalog: live from the imported addon, else a native stand-in
+// (AniList / MAL / TMDB), else the last saved copy.
+async function handleExternal(res, rawCfg, type, id, extraStr) {
   const empty = () => send(res, 200, { metas: [] }, { 'Cache-Control': 'public, max-age=300' });
-  if (!cfg.extUrl) return empty();
+  if (!rawCfg.extUrl) return empty();
   let remoteType = type;
   let remoteId = id;
   if (isExternalId(id)) {
@@ -110,15 +116,43 @@ async function handleExternal(res, cfg, type, id, extraStr) {
     if (!parsed) return empty();
     ({ type: remoteType, remoteId } = parsed);
   }
+  let cat;
   try {
-    const cat = await findExternal(cfg.extUrl, remoteType, remoteId, cfg.catalogs.filter(isExternalId), cfg.extTiles);
-    if (!cat) return empty();
-    const metas = await externalCatalog(cfg.extUrl, remoteType, remoteId, extraStr);
-    return send(res, 200, { metas }, { 'Cache-Control': 'public, max-age=900, s-maxage=900, stale-while-revalidate=43200' });
+    cat = await findExternal(rawCfg.extUrl, remoteType, remoteId, rawCfg.catalogs.filter(isExternalId), rawCfg.extTiles);
   } catch (err) {
     console.error(`[ext ${id}]`, err.message);
-    return send(res, 200, { metas: [] }, { 'Cache-Control': 'public, max-age=60' });
   }
+  // Catalog not (or no longer) offered by the imported addon: only a native
+  // stand-in can answer, and only when tiles are kept working.
+  if (cat === null && !(rawCfg.extTiles && nativeFor(remoteId))) return empty();
+  const extra = parseExtra(extraStr);
+  const good = { 'Cache-Control': 'public, max-age=900, s-maxage=900, stale-while-revalidate=43200' };
+  const short = { 'Cache-Control': 'public, max-age=300, s-maxage=300' };
+
+  // 1. live
+  if (cat !== null) try {
+    const metas = await externalCatalog(rawCfg.extUrl, remoteType, remoteId, extraStr);
+    if (metas.length || extra.skip) return send(res, 200, { metas }, good);
+  } catch (err) {
+    console.error(`[ext ${id}] live failed:`, err.message);
+  }
+  // 2. native stand-in
+  const native = nativeFor(remoteId);
+  if (native && PROVIDERS[native.provider]) {
+    try {
+      const cfg = effectiveConfig(rawCfg);
+      const metas = await collect(native, nativeExtra(extra, native.provider), cfg);
+      if (metas.length || extra.skip) return send(res, 200, { metas }, short);
+    } catch (err) {
+      console.error(`[ext ${id}] native failed:`, err.message);
+    }
+  }
+  // 3. saved copy (first page only)
+  if (!extra.skip) {
+    const saved = await backupCatalog(rawCfg.extUrl, remoteType, remoteId);
+    if (saved?.length) return send(res, 200, { metas: saved }, short);
+  }
+  return send(res, 200, { metas: [] }, { 'Cache-Control': 'public, max-age=60' });
 }
 
 const BUILT_IN_IDS = new Set(CATALOGS.map((c) => c.id));
@@ -165,6 +199,19 @@ export async function handle(req, res) {
       } catch (err) {
         return send(res, 502, { error: `Could not read that addon (${err.status || err.message})` });
       }
+    }
+    if (path === '/api/cron/backup') {
+      const secret = process.env.CRON_SECRET;
+      if (!secret || req.headers.authorization !== `Bearer ${secret}`) return send(res, 401, { error: 'Unauthorized' });
+      const results = {};
+      for (const src of backupSources()) {
+        try {
+          results[new URL(src).host] = await saveBackup(src);
+        } catch (err) {
+          results[new URL(src).host] = { error: err.message };
+        }
+      }
+      return send(res, 200, { ok: true, results }, { 'Cache-Control': 'no-store' });
     }
     if (path === '/api/verify' && req.method === 'POST') {
       const body = await readBody(req);
