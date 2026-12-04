@@ -76,6 +76,14 @@ export function renderConfigure({ catalogs, cfg, encrypted }) {
   .install .bar { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
   .install .url { margin-top: 12px; font-family: ui-monospace, Menlo, monospace; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .note { font-size: 12px; color: var(--warn); margin-top: 8px; }
+  @media (max-width: 560px) {
+    .install { padding-top: 12px; }
+    .install .bar { padding: 10px 12px; }
+    .install .bar .row { flex-wrap: nowrap !important; }
+    .install .bar button, .install .bar .btn { padding: 9px 11px; font-size: 13px; }
+    #installWeb { display: none !important; }
+    .install .url { margin-top: 8px; }
+  }
   .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--ok); color: #062; padding: 8px 14px; border-radius: 8px; font-weight: 600; opacity: 0; transition: opacity .2s; }
   .toast.show { opacity: 1; }
 </style>
@@ -131,6 +139,16 @@ export function renderConfigure({ catalogs, cfg, encrypted }) {
       <label for="tvdbPin">Subscriber PIN (optional)</label>
       <input type="password" id="tvdbPin" autocomplete="off">
     </section>
+    <section class="card">
+      <h3>Import from another addon</h3>
+      <p class="hint">Paste the manifest link of another catalog addon, for example your Xperience addon, then tap Load. Its anime catalogs are ticked for you. The link is stored inside your addon URL.</p>
+      <label for="extUrl">Addon link (ends in /manifest.json)</label>
+      <div class="row">
+        <input type="password" id="extUrl" autocomplete="off">
+        <button type="button" class="small" id="extLoad">Load</button>
+      </div>
+      <div class="pin" id="extStatus" hidden></div>
+    </section>
   </div>
 
   <h2>Catalogs</h2>
@@ -177,14 +195,14 @@ export function renderConfigure({ catalogs, cfg, encrypted }) {
   const CATS = JSON.parse(document.getElementById('catalogData').textContent);
   const CFG = JSON.parse(document.getElementById('configData').textContent);
   const FIELD_LABEL = { malClientId: 'MAL Client ID', malUser: 'MAL username', anilistUser: 'AniList username',
-    anilistToken: 'AniList token', simklClientId: 'Simkl Client ID', simklToken: 'Simkl login', tvdbKey: 'TVDB key' };
-  const FIELDS = ['anilistUser', 'anilistToken', 'malClientId', 'malUser', 'simklClientId', 'simklToken', 'tvdbKey', 'tvdbPin'];
+    anilistToken: 'AniList token', simklClientId: 'Simkl Client ID', simklToken: 'Simkl login', tvdbKey: 'TVDB key', extUrl: 'addon link' };
+  const FIELDS = ['anilistUser', 'anilistToken', 'malClientId', 'malUser', 'simklClientId', 'simklToken', 'tvdbKey', 'tvdbPin', 'extUrl'];
   const $ = (id) => document.getElementById(id);
 
   // Order: enabled catalogs in saved order first, then the rest.
   const enabled = new Set(CFG.catalogs || []);
-  let order = [...(CFG.catalogs || []).filter((id) => CATS.some((c) => c.id === id)),
-               ...CATS.filter((c) => !enabled.has(c.id)).map((c) => c.id)];
+  // Imported catalogs (ids starting with "x~") are added once their addon is loaded.
+  let order = [...(CFG.catalogs || []), ...CATS.filter((c) => !enabled.has(c.id)).map((c) => c.id)];
 
   for (const f of FIELDS) if (CFG[f]) $(f).value = CFG[f];
   document.querySelector('input[name=idMode][value=' + (CFG.idMode || 'imdb') + ']').checked = true;
@@ -200,6 +218,7 @@ export function renderConfigure({ catalogs, cfg, encrypted }) {
     ul.innerHTML = '';
     order.forEach((id, idx) => {
       const c = CATS.find((x) => x.id === id);
+      if (!c) return;
       const li = document.createElement('li');
       const ok = meets(c);
       if (!ok) li.className = 'locked';
@@ -207,9 +226,11 @@ export function renderConfigure({ catalogs, cfg, encrypted }) {
         '<input type="checkbox" ' + (enabled.has(id) ? 'checked' : '') + '>' +
         '<span class="name"></span>' +
         (ok ? '' : '<span class="need"></span>') +
-        '<span class="type">' + (c.type === 'movie' ? 'Movies' : 'Series') + '</span>' +
+        '<span class="type">' + (c.type === 'movie' ? 'Movies' : c.type === 'series' ? 'Series' : c.type) + '</span>' +
         '<span class="move"><button type="button" title="Move up">▲</button><button type="button" title="Move down">▼</button></span>';
-      li.querySelector('.name').textContent = c.name + (c.group === 'search' ? ' (' + (c.type === 'movie' ? 'movies' : 'series') + ')' : '');
+      li.querySelector('.name').textContent = c.name +
+        (c.group === 'search' ? ' (' + (c.type === 'movie' ? 'movies' : 'series') + ')' : '') +
+        (c.group === 'ext' ? ' · ' + c.source : '');
       if (!ok) li.querySelector('.need').textContent = needText(c);
       li.querySelector('input').onchange = (e) => { e.target.checked ? enabled.add(id) : enabled.delete(id); update(); };
       const [up, down] = li.querySelectorAll('.move button');
@@ -223,7 +244,7 @@ export function renderConfigure({ catalogs, cfg, encrypted }) {
 
   function collect() {
     const cfg = {
-      catalogs: order.filter((id) => enabled.has(id)),
+      catalogs: order.filter((id) => enabled.has(id) && CATS.some((c) => c.id === id)),
       idMode: document.querySelector('input[name=idMode]:checked').value,
       titleLang: document.querySelector('input[name=titleLang]:checked').value,
       showAdult: $('showAdult').checked,
@@ -297,8 +318,39 @@ export function renderConfigure({ catalogs, cfg, encrypted }) {
     }
   };
 
+  // Import from another addon
+  async function loadExt(fresh) {
+    const link = val('extUrl');
+    const box = $('extStatus');
+    box.hidden = false;
+    if (!link) { box.textContent = 'Paste the addon link first.'; return; }
+    box.textContent = 'Loading…';
+    try {
+      const r = await fetch('/api/remote-catalogs?url=' + encodeURIComponent(link));
+      const data = await r.json();
+      if (!r.ok) throw new Error(data.error || r.status);
+      const oldExt = CATS.filter((c) => c.group === 'ext').map((c) => c.id);
+      const newIds = new Set(data.catalogs.map((c) => c.id));
+      for (const id of oldExt) if (!newIds.has(id)) { enabled.delete(id); }
+      for (let i = CATS.length - 1; i >= 0; i--) if (CATS[i].group === 'ext') CATS.splice(i, 1);
+      for (const c of data.catalogs) {
+        CATS.push({ id: c.id, name: c.name, type: c.type, group: 'ext', source: data.name, needs: [['extUrl']] });
+        if (!order.includes(c.id)) order.push(c.id);
+        if (fresh && c.suggested) enabled.add(c.id);
+      }
+      order = order.filter((id) => !id.startsWith('x~') || newIds.has(id));
+      const picked = data.catalogs.filter((c) => enabled.has(c.id)).length;
+      box.textContent = data.name + ': ' + data.catalogs.length + ' catalogs found, ' + picked + ' ticked. Adjust them in the list below.';
+      renderCats(); update();
+    } catch (e) {
+      box.textContent = 'Could not load that addon: ' + e.message;
+    }
+  }
+  $('extLoad').onclick = () => loadExt(true);
+
   renderCats();
   update();
+  if (CFG.extUrl) loadExt(false);
 })();
 </script>
 </body>

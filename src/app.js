@@ -6,6 +6,7 @@ import { tvdbCatalog } from './providers/tvdb.js';
 import { resolveId } from './mapping.js';
 import { mapLimit, rating10, PAGE_SIZE } from './util.js';
 import { renderConfigure } from './configure-page.js';
+import { isExternalId, externalCatalog, listRemoteCatalogs, validManifestUrl } from './providers/external.js';
 import { LOGO_SVG } from './logo.js';
 
 const PROVIDERS = { anilist: anilistCatalog, mal: malCatalog, simkl: simklCatalog, tvdb: tvdbCatalog };
@@ -88,7 +89,21 @@ async function collect(def, extra, cfg) {
   return out.slice(skip, want);
 }
 
+async function handleExternal(res, cfg, type, id, extraStr) {
+  if (!cfg.extUrl || !cfg.catalogs.includes(id) || !id.startsWith(`x~${type}~`)) {
+    return send(res, 200, { metas: [] }, { 'Cache-Control': 'public, max-age=300' });
+  }
+  try {
+    const metas = await externalCatalog(cfg.extUrl, id, extraStr);
+    return send(res, 200, { metas }, { 'Cache-Control': 'public, max-age=900, s-maxage=900, stale-while-revalidate=43200' });
+  } catch (err) {
+    console.error(`[${id}]`, err.message);
+    return send(res, 200, { metas: [] }, { 'Cache-Control': 'public, max-age=60' });
+  }
+}
+
 async function handleCatalog(res, cfg, type, id, extraStr) {
+  if (isExternalId(id)) return handleExternal(res, cfg, type, id, extraStr);
   const def = activeCatalogs(cfg).find((c) => c.id === id && c.type === type);
   if (!def) return send(res, 200, { metas: [] }, { 'Cache-Control': 'public, max-age=300' });
   const extra = parseExtra(extraStr);
@@ -119,6 +134,15 @@ export async function handle(req, res) {
     if (path === '/api/encode' && req.method === 'POST') {
       const cfg = normalizeConfig(await readBody(req));
       return send(res, 200, { config: encodeConfig(cfg) }, { 'Cache-Control': 'no-store' });
+    }
+    if (path === '/api/remote-catalogs') {
+      const target = validManifestUrl(url.searchParams.get('url') || '');
+      if (!target) return send(res, 400, { error: 'Paste an https link that ends in /manifest.json' });
+      try {
+        return send(res, 200, await listRemoteCatalogs(target), { 'Cache-Control': 'no-store' });
+      } catch (err) {
+        return send(res, 502, { error: `Could not read that addon (${err.status || err.message})` });
+      }
     }
     if (path === '/api/simkl/pin') {
       const clientId = url.searchParams.get('client_id');
@@ -158,7 +182,7 @@ export async function handle(req, res) {
       return send(res, 200, html, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
     }
     if (route === 'manifest.json') {
-      return send(res, 200, buildManifest(cfg, baseUrl(req)), { 'Cache-Control': 'public, max-age=3600' });
+      return send(res, 200, await buildManifest(cfg, baseUrl(req)), { 'Cache-Control': 'public, max-age=3600' });
     }
     return handleCatalog(res, cfg, decodeURIComponent(type), decodeURIComponent(id), extra);
   } catch (err) {

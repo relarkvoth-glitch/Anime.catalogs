@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { ANILIST_GENRES } from './providers/anilist.js';
 import { SIMKL_GENRES } from './providers/simkl.js';
+import { isExternalId, validManifestUrl, externalManifestCatalogs } from './providers/external.js';
 
 export const VERSION = '1.0.0';
 
@@ -65,9 +66,13 @@ const SECRET_FIELDS = ['anilistUser', 'anilistToken', 'malClientId', 'malUser', 
 
 export function normalizeConfig(raw = {}) {
   const cfg = { ...DEFAULT_CONFIG };
+  const extUrl = raw.extUrl ? validManifestUrl(raw.extUrl) : null;
+  if (extUrl) cfg.extUrl = extUrl;
   if (Array.isArray(raw.catalogs)) {
     const known = new Set(CATALOGS.map((c) => c.id));
-    cfg.catalogs = raw.catalogs.filter((id) => known.has(id));
+    cfg.catalogs = raw.catalogs
+      .filter((id) => typeof id === 'string' && (known.has(id) || (extUrl && isExternalId(id))))
+      .slice(0, 200);
   }
   if (raw.idMode === 'kitsu') cfg.idMode = 'kitsu';
   if (raw.titleLang === 'romaji') cfg.titleLang = 'romaji';
@@ -121,23 +126,25 @@ export function activeCatalogs(cfg) {
     .filter((c) => c && meetsNeeds(c, cfg));
 }
 
-export function buildManifest(cfg, baseUrl) {
-  const catalogs = activeCatalogs(cfg).map((c) => ({
-    id: c.id,
-    type: c.type,
-    name: c.name,
-    extra: c.extra,
-  }));
+export async function buildManifest(cfg, baseUrl) {
+  const builtIn = new Map(
+    activeCatalogs(cfg).map((c) => [c.id, { id: c.id, type: c.type, name: c.name, extra: c.extra }]),
+  );
+  const external = await externalManifestCatalogs(cfg.extUrl, cfg.catalogs.filter(isExternalId));
+  const extById = new Map(external.map((c) => [c.id, c]));
+  const catalogs = cfg.catalogs.map((id) => builtIn.get(id) || extById.get(id)).filter(Boolean);
+  const types = [...new Set(['series', 'movie', ...catalogs.map((c) => c.type)])];
   return {
     id: 'community.anime.catalogs',
     version: VERSION,
     name: 'Anime Catalogs',
     description:
-      'Anime-only catalogs from AniList, MyAnimeList, Simkl and TVDB, with your own API keys. ' +
+      'Anime-only catalogs from AniList, MyAnimeList, Simkl and TVDB, with your own API keys, ' +
+      'plus catalogs imported from another addon if you add one. ' +
       'Items use IMDb or Kitsu IDs so your usual stream addons work.',
     logo: `${baseUrl}/logo.svg`,
     resources: ['catalog'],
-    types: ['series', 'movie'],
+    types,
     catalogs,
     behaviorHints: { configurable: true, configurationRequired: false },
   };
