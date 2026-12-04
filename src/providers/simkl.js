@@ -129,7 +129,7 @@ export async function verifySimkl(cfg) {
   if (!cfg.simklToken && !cfg.simklRefresh) return { ok: true, message: 'Trending works without an account. Connect to add your watchlists' };
   if (!cfg.simklClientId) return { ok: false, message: 'Missing Simkl app ID' };
   try {
-    const json = await simklFetch(cfg, `${API}/users/settings?${params(cfg)}`, { method: 'POST' });
+    const json = await simklFetch(cfg, `${API}/users/settings?${params(cfg)}`);
     return { ok: true, message: `Connected as ${json?.user?.name || 'your Simkl account'}` };
   } catch (err) {
     if (err.status === 412) return { ok: false, message: 'Simkl does not recognise this app ID' };
