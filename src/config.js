@@ -3,6 +3,7 @@ import { ANILIST_GENRES } from './providers/anilist.js';
 import { SIMKL_GENRES } from './providers/simkl.js';
 import { isExternalId, validManifestUrl, externalManifestCatalogs } from './providers/external.js';
 import { META_ID_PREFIXES } from './providers/meta.js';
+import { bywNames } from './providers/byw.js';
 
 export const VERSION = '1.0.0';
 
@@ -16,6 +17,7 @@ const MAL_USER = [['malUser']];
 const ANILIST_USER = [['anilistUser'], ['anilistToken']];
 const SIMKL_USER = [['simklToken', 'simklClientId']];
 const TVDB = [['tvdbKey']];
+const ANY_HISTORY = [['anilistUser'], ['anilistToken'], ['malUser'], ['simklToken', 'simklClientId']];
 
 // Keys set once on the server (Vercel environment variables). They are used
 // when the addon URL does not carry its own, and never shown on the page.
@@ -47,6 +49,9 @@ export function meetsNeeds(cat, cfg) {
 
 // Every catalog the addon can expose. `on` = enabled by default.
 export const CATALOGS = [
+  { id: 'byw.1', provider: 'byw', key: '1', type: 'series', name: 'Because you watched (1)', extra: [skip], on: true, needs: ANY_HISTORY },
+  { id: 'byw.2', provider: 'byw', key: '2', type: 'series', name: 'Because you watched (2)', extra: [skip], on: true, needs: ANY_HISTORY },
+  { id: 'byw.3', provider: 'byw', key: '3', type: 'series', name: 'Because you watched (3)', extra: [skip], on: true, needs: ANY_HISTORY },
   { id: 'anilist.trending', provider: 'anilist', key: 'trending', type: 'series', name: 'AniList Trending', extra: [genre(ANILIST_GENRES), skip], on: true },
   { id: 'anilist.season', provider: 'anilist', key: 'season', type: 'series', name: 'AniList This Season', extra: [genre(ANILIST_GENRES), skip], on: true },
   { id: 'anilist.upcoming', provider: 'anilist', key: 'upcoming', type: 'series', name: 'AniList Next Season', extra: [genre(ANILIST_GENRES), skip], on: false },
@@ -103,6 +108,7 @@ export function normalizeConfig(raw = {}) {
   if (raw.titleLang === 'romaji') cfg.titleLang = 'romaji';
   cfg.showAdult = raw.showAdult === true;
   cfg.provideMeta = raw.provideMeta !== false;
+  cfg.extTiles = raw.extTiles !== false;
   for (const f of SECRET_FIELDS) {
     if (typeof raw[f] === 'string' && raw[f].trim()) cfg[f] = raw[f].trim().slice(0, 2000);
   }
@@ -153,12 +159,19 @@ export function activeCatalogs(cfg) {
 }
 
 export async function buildManifest(cfg, baseUrl) {
+  const active = activeCatalogs(cfg);
+  const names = active.some((c) => c.provider === 'byw') ? await bywNames(cfg) : [];
   const builtIn = new Map(
-    activeCatalogs(cfg).map((c) => [c.id, { id: c.id, type: c.type, name: c.name, extra: c.extra }]),
+    active.map((c) => [
+      c.id,
+      { id: c.id, type: c.type, name: c.provider === 'byw' ? names[Number(c.key) - 1] : c.name, extra: c.extra },
+    ]),
   );
-  const external = await externalManifestCatalogs(cfg.extUrl, cfg.catalogs.filter(isExternalId));
-  const extById = new Map(external.map((c) => [c.id, c]));
-  const catalogs = cfg.catalogs.map((id) => builtIn.get(id) || extById.get(id)).filter(Boolean);
+  const external = await externalManifestCatalogs(cfg.extUrl, cfg.catalogs.filter(isExternalId), cfg.extTiles);
+  const extByKey = new Map(external.map(({ key, ...c }) => [key, c]));
+  const catalogs = cfg.catalogs.map((id) => builtIn.get(id) || extByKey.get(id)).filter(Boolean);
+  // Filter-only catalogs kept for collection tiles go last (never shown as rows).
+  for (const [key, c] of extByKey) if (!cfg.catalogs.includes(key)) catalogs.push(c);
   const types = [...new Set(['series', 'movie', ...catalogs.map((c) => c.type)])];
   return {
     id: 'community.anime.catalogs',

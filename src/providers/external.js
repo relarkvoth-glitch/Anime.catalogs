@@ -60,7 +60,9 @@ export async function listRemoteCatalogs(manifestUrl) {
   return {
     name: m.name || 'Imported addon',
     catalogs: (m.catalogs || [])
-      .filter((c) => c && c.id && c.type && !(c.extra || []).some((e) => e.name === 'search' && e.isRequired))
+      // Filter-only catalogs are served automatically (see keepTiles); they
+      // cannot be home rows, so they are not offered as choices.
+      .filter((c) => c && c.id && c.type && !isSearchOnly(c) && !isFilterOnly(c))
       .map((c) => ({
         id: externalId(c.type, c.id),
         name: displayName(c),
@@ -72,9 +74,27 @@ export async function listRemoteCatalogs(manifestUrl) {
   };
 }
 
-// Manifest entries for the selected imported catalogs.
-export async function externalManifestCatalogs(manifestUrl, selectedIds) {
-  if (!manifestUrl || !selectedIds.length) return [];
+const isSearchOnly = (c) => (c.extra || []).some((e) => e.name === 'search' && e.isRequired);
+// Catalogs that need a filter (usually a genre). Apps never show them as home
+// rows; Nuvio collection tiles use them.
+const isFilterOnly = (c) => !isSearchOnly(c) && (c.extra || []).some((e) => e.isRequired);
+
+function manifestEntry(c) {
+  return {
+    // Original id and type, so Nuvio collection tiles that were built on the
+    // imported addon find the same catalog here.
+    id: c.id,
+    type: c.type,
+    name: displayName(c),
+    extra: (c.extra || []).filter((e) => e.name !== 'search'),
+    key: externalId(c.type, c.id),
+  };
+}
+
+// Manifest entries: the catalogs you picked, then (keepTiles) every
+// filter-only catalog of the imported addon.
+export async function externalManifestCatalogs(manifestUrl, selectedIds, keepTiles) {
+  if (!manifestUrl || (!selectedIds.length && !keepTiles)) return [];
   let m;
   try {
     m = await remoteManifest(manifestUrl);
@@ -82,23 +102,26 @@ export async function externalManifestCatalogs(manifestUrl, selectedIds) {
     console.error('imported manifest unavailable:', err.message);
     return [];
   }
-  const byId = new Map((m.catalogs || []).map((c) => [externalId(c.type, c.id), c]));
-  return selectedIds
-    .map((id) => byId.get(id))
-    .filter(Boolean)
-    .map((c) => ({
-      id: externalId(c.type, c.id),
-      type: c.type,
-      name: displayName(c),
-      extra: (c.extra || []).filter((e) => e.name !== 'search'),
-    }));
+  const all = (m.catalogs || []).filter((c) => c && c.id && c.type && !isSearchOnly(c));
+  const byKey = new Map(all.map((c) => [externalId(c.type, c.id), c]));
+  const out = new Map();
+  for (const key of selectedIds) if (byKey.has(key)) out.set(key, manifestEntry(byKey.get(key)));
+  if (keepTiles) for (const c of all) if (isFilterOnly(c) && !out.has(externalId(c.type, c.id))) out.set(externalId(c.type, c.id), manifestEntry(c));
+  return [...out.values()];
 }
 
-export async function externalCatalog(manifestUrl, id, extraStr) {
-  const parsed = parseExternalId(id);
-  if (!parsed) return [];
+// Is this imported catalog served for this config?
+export async function findExternal(manifestUrl, type, remoteId, selectedIds, keepTiles) {
+  const m = await remoteManifest(manifestUrl);
+  const c = (m.catalogs || []).find((x) => x.id === remoteId && x.type === type && !isSearchOnly(x));
+  if (!c) return null;
+  if (selectedIds.includes(externalId(type, remoteId))) return c;
+  return keepTiles && isFilterOnly(c) ? c : null;
+}
+
+export async function externalCatalog(manifestUrl, type, remoteId, extraStr) {
   const url =
-    `${baseOf(manifestUrl)}/catalog/${encodeURIComponent(parsed.type)}/${encodeURIComponent(parsed.remoteId)}` +
+    `${baseOf(manifestUrl)}/catalog/${encodeURIComponent(type)}/${encodeURIComponent(remoteId)}` +
     `${extraStr ? '/' + extraStr : ''}.json`;
   const json = await memo(`ext:catalog:${url}`, 15 * 60e3, () => fetchJson(url, { timeout: 15000 }));
   return Array.isArray(json?.metas) ? json.metas : [];

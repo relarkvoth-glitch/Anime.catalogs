@@ -8,11 +8,18 @@ const VERIFY = { anilist: verifyAnilist, mal: verifyMal, simkl: verifySimkl, tvd
 import { resolveId } from './mapping.js';
 import { mapLimit, rating10, PAGE_SIZE } from './util.js';
 import { getMeta } from './providers/meta.js';
+import { bywCatalog, bywStatus } from './providers/byw.js';
 import { renderConfigure } from './configure-page.js';
-import { isExternalId, externalCatalog, listRemoteCatalogs, validManifestUrl } from './providers/external.js';
+import { isExternalId, parseExternalId, externalCatalog, findExternal, listRemoteCatalogs, validManifestUrl } from './providers/external.js';
 import { LOGO_SVG } from './logo.js';
 
-const PROVIDERS = { anilist: anilistCatalog, mal: malCatalog, simkl: simklCatalog, tvdb: tvdbCatalog };
+const PROVIDERS = {
+  anilist: anilistCatalog,
+  mal: malCatalog,
+  simkl: simklCatalog,
+  tvdb: tvdbCatalog,
+  byw: (key, extra, cfg, page) => bywCatalog(Number(key), cfg, page),
+};
 const USER_LIST_KEYS = new Set(['watching', 'planning', 'plan_to_watch', 'plantowatch']);
 
 function send(res, status, body, headers = {}) {
@@ -93,27 +100,38 @@ async function collect(def, extra, cfg) {
 }
 
 async function handleExternal(res, cfg, type, id, extraStr) {
-  if (!cfg.extUrl || !cfg.catalogs.includes(id) || !id.startsWith(`x~${type}~`)) {
-    return send(res, 200, { metas: [] }, { 'Cache-Control': 'public, max-age=300' });
+  const empty = () => send(res, 200, { metas: [] }, { 'Cache-Control': 'public, max-age=300' });
+  if (!cfg.extUrl) return empty();
+  let remoteType = type;
+  let remoteId = id;
+  if (isExternalId(id)) {
+    // Older manifests used prefixed ids ("x~type~id").
+    const parsed = parseExternalId(id);
+    if (!parsed) return empty();
+    ({ type: remoteType, remoteId } = parsed);
   }
   try {
-    const metas = await externalCatalog(cfg.extUrl, id, extraStr);
+    const cat = await findExternal(cfg.extUrl, remoteType, remoteId, cfg.catalogs.filter(isExternalId), cfg.extTiles);
+    if (!cat) return empty();
+    const metas = await externalCatalog(cfg.extUrl, remoteType, remoteId, extraStr);
     return send(res, 200, { metas }, { 'Cache-Control': 'public, max-age=900, s-maxage=900, stale-while-revalidate=43200' });
   } catch (err) {
-    console.error(`[${id}]`, err.message);
+    console.error(`[ext ${id}]`, err.message);
     return send(res, 200, { metas: [] }, { 'Cache-Control': 'public, max-age=60' });
   }
 }
 
+const BUILT_IN_IDS = new Set(CATALOGS.map((c) => c.id));
+
 async function handleCatalog(res, rawCfg, type, id, extraStr) {
-  if (isExternalId(id)) return handleExternal(res, rawCfg, type, id, extraStr);
+  if (!BUILT_IN_IDS.has(id)) return handleExternal(res, rawCfg, type, id, extraStr);
   const cfg = effectiveConfig(rawCfg);
   const def = activeCatalogs(cfg).find((c) => c.id === id && c.type === type);
   if (!def) return send(res, 200, { metas: [] }, { 'Cache-Control': 'public, max-age=300' });
   const extra = parseExtra(extraStr);
   try {
     const metas = await collect(def, extra, cfg);
-    const personal = USER_LIST_KEYS.has(def.key);
+    const personal = USER_LIST_KEYS.has(def.key) || def.provider === 'byw';
     const cache = personal
       ? 'public, max-age=120, s-maxage=300'
       : 'public, max-age=900, s-maxage=1800, stale-while-revalidate=43200';
@@ -150,6 +168,17 @@ export async function handle(req, res) {
     }
     if (path === '/api/verify' && req.method === 'POST') {
       const body = await readBody(req);
+      if (body.service === 'byw') {
+        const cfgB = effectiveConfig(normalizeConfig(body));
+        const linked = !!(cfgB.anilistUser || cfgB.anilistToken || cfgB.malUser || cfgB.simklToken);
+        const titles = linked ? await bywStatus(cfgB).catch(() => []) : [];
+        const result = titles.length
+          ? { ok: true, message: 'Because you watched rows: ' + titles.join(' · ') }
+          : linked
+            ? { ok: false, message: 'Because you watched rows: no watched titles found on the linked account yet' }
+            : { ok: true, message: 'Because you watched rows: link an account above to turn them on' };
+        return send(res, 200, result, { 'Cache-Control': 'no-store' });
+      }
       const fn = VERIFY[body.service];
       if (!fn) return send(res, 400, { ok: false, message: 'Unknown service' });
       const result = await fn(effectiveConfig(normalizeConfig(body)));

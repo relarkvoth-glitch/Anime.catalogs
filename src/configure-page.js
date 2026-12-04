@@ -174,12 +174,15 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {} }) {
         <input type="password" id="extUrl" autocomplete="off">
         <button type="button" class="small" id="extLoad">Load</button>
       </div>
+      <label style="display:flex;gap:8px;align-items:center;color:var(--text);margin-top:12px"><input type="checkbox" id="extTiles"> Keep its collection tiles working</label>
+      <p class="hint" style="margin:4px 0 0">Also serves the addon's filter-only catalogs (for example Prime Video or Top Rated by genre), so Nuvio collection tiles built on it keep working. They never appear as rows.</p>
       <div class="check" id="check-ext"></div>
     </section>
   </div>
 
   <h2>Catalogs</h2>
   <p class="hint" style="color:var(--muted);font-size:13px;margin-top:-4px">Tick the rows you want. Arrows set the order they appear in the app.</p>
+  <div class="check" id="check-byw" style="margin:0 0 10px"></div>
   <ul class="cats" id="cats"></ul>
 
   <h2>Options</h2>
@@ -240,6 +243,7 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {} }) {
   document.querySelector('input[name=titleLang][value=' + (CFG.titleLang || 'english') + ']').checked = true;
   $('showAdult').checked = !!CFG.showAdult;
   $('provideMeta').checked = CFG.provideMeta !== false;
+  $('extTiles').checked = CFG.extTiles !== false;
 
   const val = (f) => $(f).value.trim();
   const has = (f) => !!val(f) || !!SERVER[f];
@@ -282,6 +286,7 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {} }) {
       titleLang: document.querySelector('input[name=titleLang]:checked').value,
       showAdult: $('showAdult').checked,
       provideMeta: $('provideMeta').checked,
+      extTiles: $('extTiles').checked,
     };
     for (const f of FIELDS) if (val(f)) cfg[f] = val(f);
     return cfg;
@@ -312,6 +317,7 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {} }) {
     mal: ['malUser', 'malClientId'],
     simkl: ['simklToken', 'simklClientId'],
     tvdb: ['tvdbKey', 'tvdbPin'],
+    byw: ['anilistUser', 'anilistToken', 'malUser', 'simklToken', 'simklClientId'],
   };
   function showCheck(id, state, message) {
     const el = $(id);
@@ -343,11 +349,11 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {} }) {
     }
   }
   const SERVICE_OF = {};
-  for (const [svc, fs] of Object.entries(CHECK_FIELDS)) for (const f of fs) SERVICE_OF[f] = svc;
+  for (const [svc, fs] of Object.entries(CHECK_FIELDS)) for (const f of fs) (SERVICE_OF[f] = SERVICE_OF[f] || []).push(svc);
 
   for (const f of FIELDS) $(f).addEventListener('input', () => {
     renderCats(); update();
-    if (SERVICE_OF[f]) scheduleCheck(SERVICE_OF[f]);
+    for (const svc of SERVICE_OF[f] || []) scheduleCheck(svc, svc === 'byw' ? 1500 : 700);
   });
 
   // Keys saved on the server: hide the fields that are not needed.
@@ -364,9 +370,9 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {} }) {
   $('simklLogout').onclick = () => {
     $('simklToken').value = '';
     $('simklPin').hidden = true;
-    refreshSimklButtons(); renderCats(); update(); runCheck('simkl');
+    refreshSimklButtons(); renderCats(); update(); runCheck('simkl'); runCheck('byw');
   };
-  document.querySelectorAll('input[name=idMode], input[name=titleLang], #showAdult, #provideMeta').forEach((el) => el.addEventListener('change', update));
+  document.querySelectorAll('input[name=idMode], input[name=titleLang], #showAdult, #provideMeta, #extTiles').forEach((el) => el.addEventListener('change', update));
 
   $('copyUrl').onclick = async () => {
     if (!manifestUrl) return;
@@ -407,7 +413,7 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {} }) {
           clearInterval(pinTimer);
           $('simklToken').value = c.access_token;
           box.hidden = true;
-          refreshSimklButtons(); renderCats(); update(); runCheck('simkl');
+          refreshSimklButtons(); renderCats(); update(); runCheck('simkl'); runCheck('byw');
         } else if (c.device_code) {
           clearInterval(pinTimer); box.textContent = 'Code expired. Try again.';
         }

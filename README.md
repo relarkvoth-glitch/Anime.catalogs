@@ -15,7 +15,10 @@ It runs on Vercel's free plan, so you do not need a server of your own.
 | Simkl | Trending Today, This Week, This Month (with genre filter), Trending Movies | Nothing |
 | Simkl | Your Watching and Plan to Watch lists | Tap Connect Simkl |
 | TVDB | Top Anime, Continuing Anime | An API key (TVDB has no account to link) |
+| Because you watched | Three rows of recommendations based on your last watched titles | A linked account: Simkl (which Nuvio syncs your history to), AniList or MAL |
 | Another addon | Any catalogs of another addon, for example an Xperience addon | Its manifest link |
+
+Imported catalogs keep their original IDs, and the imported addon's filter-only catalogs are served too, so Nuvio collection tiles built on that addon keep working after you uninstall it.
 
 Every source on the configure page has a check line that tells you straight away whether your username, login or key works.
 
