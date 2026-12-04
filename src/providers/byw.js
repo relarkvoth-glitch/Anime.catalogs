@@ -105,7 +105,8 @@ export function history(cfg) {
   });
 }
 
-// The distinct titles the rows are based on (one per franchise entry).
+// The titles the rows are based on: the most recent ones, one per show
+// (seasons of the same show share an IMDb id and count once).
 async function seeds(cfg) {
   const h = await history(cfg);
   let map = null;
@@ -117,14 +118,38 @@ async function seeds(cfg) {
   const out = [];
   const used = new Set();
   for (const r of h.recent) {
-    const anilist = r.anilist || (r.mal && map?.mal.get(Number(r.mal))?.anilist);
-    const key = anilist ? `al:${anilist}` : r.mal ? `mal:${r.mal}` : null;
-    if (!key || used.has(key)) continue;
-    used.add(key);
+    const entry = (r.anilist && map?.anilist.get(Number(r.anilist))) || (r.mal && map?.mal.get(Number(r.mal))) || null;
+    const anilist = r.anilist || entry?.anilist;
+    const show = entry?.imdb || (anilist ? `al:${anilist}` : r.mal ? `mal:${r.mal}` : null);
+    if (!show || used.has(show)) continue;
+    used.add(show);
     out.push({ ...r, anilist });
     if (out.length >= BYW_SLOTS) break;
   }
+  await localiseTitles(out, cfg);
   return { list: out, seen: h.seen };
+}
+
+// Row names in the title language chosen on the configure page.
+async function localiseTitles(list, cfg) {
+  const ids = list.map((s) => s.anilist).filter(Boolean);
+  if (!ids.length) return;
+  try {
+    const titles = await memo(`byw:titles:${ids.join(',')}`, 24 * 3600e3, async () => {
+      const data = await gql(
+        `query ($ids: [Int]) { Page(perPage: 10) { media(id_in: $ids, type: ANIME) { id title { romaji english } } } }`,
+        { ids },
+        cfg.anilistToken,
+      );
+      return Object.fromEntries(data.Page.media.map((m) => [m.id, m.title]));
+    });
+    for (const s of list) {
+      const t = titles[s.anilist];
+      if (t) s.title = cfg.titleLang === 'romaji' ? t.romaji || t.english : t.english || t.romaji;
+    }
+  } catch {
+    // keep the source's own titles
+  }
 }
 
 export async function bywNames(cfg) {
@@ -160,9 +185,13 @@ export async function bywCatalog(slot, cfg, page = 0) {
   const { list, seen } = await seeds(cfg);
   const seed = list[slot - 1];
   if (!seed) return { items: [], done: true };
-  const recs = (await recommendations(seed, cfg)).filter(
-    (m) => (cfg.showAdult || !m.isAdult) && !seen.has(`al:${m.id}`) && !(m.idMal && seen.has(`mal:${m.idMal}`)),
-  );
+  const keep = (m) => (cfg.showAdult || !m.isAdult) && !seen.has(`al:${m.id}`) && !(m.idMal && seen.has(`mal:${m.idMal}`));
+  // A title already recommended in an earlier row is not repeated.
+  const earlier = new Set();
+  for (const prev of list.slice(0, slot - 1)) {
+    for (const m of (await recommendations(prev, cfg)).filter(keep)) earlier.add(m.id);
+  }
+  const recs = (await recommendations(seed, cfg)).filter((m) => keep(m) && !earlier.has(m.id));
   const items = recs.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map((m) => anilistToItem(m, cfg));
   return { items, done: (page + 1) * PAGE_SIZE >= recs.length };
 }
