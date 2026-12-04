@@ -75,8 +75,7 @@ Stremio accepts `http://127.0.0.1` addons on the same machine; anything else nee
 ## Project layout
 
 ```
-api/index.js            Vercel entry point
-server.js               local server
+server.js               entry point (Vercel and local)
 src/app.js              routes, paging, ID resolution
 src/config.js           catalog list, manifest, config encoding
 src/configure-page.js   configure page
