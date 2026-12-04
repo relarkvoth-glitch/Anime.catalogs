@@ -6,15 +6,18 @@ It runs on Vercel's free plan, so you do not need a server of your own.
 
 ## What you get
 
-| Source | Catalogs | Key needed |
+| Source | Catalogs | What you need |
 |---|---|---|
-| AniList | Trending, This Season, Next Season, All-Time Popular, Top Rated, Popular Movies, Search | None |
-| AniList | Your Watching and Planning lists | Username (public list) or access token |
-| MyAnimeList | Top Airing, This Season, Top Series, Most Popular, Most Anticipated, Top Movies | Client ID |
-| MyAnimeList | Your Watching and Plan to Watch lists | Client ID and username (public list) |
-| Simkl | Trending Today, This Week, This Month (with genre filter), Trending Movies | None |
-| Simkl | Your Watching and Plan to Watch lists | Client ID and PIN login |
-| TVDB | Top Anime, Continuing Anime | API key (plus PIN for user-supported keys) |
+| AniList | Trending, This Season, Next Season, All-Time Popular, Top Rated, Popular Movies, Search | Nothing |
+| AniList | Your Watching and Planning lists | Your username (public list), or a token for a private list |
+| MyAnimeList | Top Airing, This Season, Top Series, Most Popular, Most Anticipated, Top Movies | Nothing |
+| MyAnimeList | Your Watching and Plan to Watch lists | Your username (public list) |
+| Simkl | Trending Today, This Week, This Month (with genre filter), Trending Movies | Nothing |
+| Simkl | Your Watching and Plan to Watch lists | Tap Connect Simkl |
+| TVDB | Top Anime, Continuing Anime | An API key (TVDB has no account to link) |
+| Another addon | Any catalogs of another addon, for example an Xperience addon | Its manifest link |
+
+Every source on the configure page has a check line that tells you straight away whether your username, login or key works.
 
 AniList catalogs accept a genre filter in the app. You pick which catalogs appear, and in what order, on the configure page.
 
@@ -37,12 +40,15 @@ The addon URL contains your settings. Anyone with it can use your keys, so do no
 
 To change settings later, open the configure page from the addon's settings button in Stremio (it opens prefilled), adjust, and install again.
 
-## Getting the keys
+## Keys saved on the server (optional)
 
-- **MyAnimeList Client ID.** Go to [myanimelist.net/apiconfig](https://myanimelist.net/apiconfig), click Create ID, set App Type to "other", and fill the required fields with anything sensible (any URL works for the redirect). Copy the Client ID; the Client Secret is not used. Your MAL list must be public for the list catalogs.
-- **Simkl Client ID.** Create an app at [simkl.com/settings/developer/new](https://simkl.com/settings/developer/new/). For the redirect URI you can use `urn:ietf:wg:oauth:2.0:oob`. Paste the Client ID, then click **Log in** next to the access token field: the page shows a 5-character code to enter at simkl.com/pin, and fills the token in by itself once you approve.
-- **TVDB API key.** Request one at [thetvdb.com/api-information](https://thetvdb.com/api-information). If it is a user-supported key, also enter your subscriber PIN.
-- **AniList token (only for private lists).** Create a client at [anilist.co/settings/developer](https://anilist.co/settings/developer) with redirect URL `https://anilist.co/api/v2/oauth/pin`, then open `https://anilist.co/api/v2/oauth/authorize?client_id=YOUR_CLIENT_ID&response_type=token` and copy the token shown. A username is enough if your list is public.
+No key is required. Keys you add in the Vercel project (Settings, Environment Variables) are used for everyone who installs from this deployment and never appear on the configure page or in addon links:
+
+- `SIMKL_CLIENT_ID`: Simkl app ID. With it, "Connect Simkl" is a single tap. Create an app at [simkl.com/settings/developer/new](https://simkl.com/settings/developer/new/) with redirect URI `urn:ietf:wg:oauth:2.0:oob`.
+- `MAL_CLIENT_ID`: use MyAnimeList's official API instead of its public pages ([myanimelist.net/apiconfig](https://myanimelist.net/apiconfig), App Type "other").
+- `TVDB_API_KEY` and `TVDB_PIN`: turn on the TVDB catalogs ([thetvdb.com/api-information](https://thetvdb.com/api-information)).
+
+Redeploy after adding one.
 
 ## How IDs work
 

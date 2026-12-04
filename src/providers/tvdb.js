@@ -102,3 +102,16 @@ export async function tvdbCatalog(key, extra, cfg, page = 0) {
   });
   return { items, done };
 }
+
+// Used by the configure page check line.
+export async function verifyTvdb(cfg) {
+  if (!cfg.tvdbKey) return { ok: true, message: 'Optional. Add a key for the TVDB catalogs' };
+  try {
+    forget(tokenKey(cfg));
+    await login(cfg);
+    const genre = await animeGenreId(cfg);
+    return { ok: true, message: `Key works (anime genre #${genre})` };
+  } catch (err) {
+    return { ok: false, message: err.status === 401 ? 'TVDB rejected this key or PIN' : `TVDB did not answer (${err.status || err.message})` };
+  }
+}

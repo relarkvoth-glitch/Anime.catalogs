@@ -1,8 +1,10 @@
-import { CATALOGS, activeCatalogs, buildManifest, decodeConfig, encodeConfig, normalizeConfig, DEFAULT_CONFIG } from './config.js';
-import { anilistCatalog } from './providers/anilist.js';
-import { malCatalog } from './providers/mal.js';
-import { simklCatalog, simklPinStart, simklPinCheck } from './providers/simkl.js';
-import { tvdbCatalog } from './providers/tvdb.js';
+import { CATALOGS, activeCatalogs, buildManifest, decodeConfig, encodeConfig, normalizeConfig, DEFAULT_CONFIG, effectiveConfig, serverKeyFlags } from './config.js';
+import { anilistCatalog, verifyAnilist } from './providers/anilist.js';
+import { malCatalog, verifyMal } from './providers/mal.js';
+import { simklCatalog, simklPinStart, simklPinCheck, verifySimkl } from './providers/simkl.js';
+import { tvdbCatalog, verifyTvdb } from './providers/tvdb.js';
+
+const VERIFY = { anilist: verifyAnilist, mal: verifyMal, simkl: verifySimkl, tvdb: verifyTvdb };
 import { resolveId } from './mapping.js';
 import { mapLimit, rating10, PAGE_SIZE } from './util.js';
 import { renderConfigure } from './configure-page.js';
@@ -102,8 +104,9 @@ async function handleExternal(res, cfg, type, id, extraStr) {
   }
 }
 
-async function handleCatalog(res, cfg, type, id, extraStr) {
-  if (isExternalId(id)) return handleExternal(res, cfg, type, id, extraStr);
+async function handleCatalog(res, rawCfg, type, id, extraStr) {
+  if (isExternalId(id)) return handleExternal(res, rawCfg, type, id, extraStr);
+  const cfg = effectiveConfig(rawCfg);
   const def = activeCatalogs(cfg).find((c) => c.id === id && c.type === type);
   if (!def) return send(res, 200, { metas: [] }, { 'Cache-Control': 'public, max-age=300' });
   const extra = parseExtra(extraStr);
@@ -144,9 +147,16 @@ export async function handle(req, res) {
         return send(res, 502, { error: `Could not read that addon (${err.status || err.message})` });
       }
     }
+    if (path === '/api/verify' && req.method === 'POST') {
+      const body = await readBody(req);
+      const fn = VERIFY[body.service];
+      if (!fn) return send(res, 400, { ok: false, message: 'Unknown service' });
+      const result = await fn(effectiveConfig(normalizeConfig(body)));
+      return send(res, 200, result, { 'Cache-Control': 'no-store' });
+    }
     if (path === '/api/simkl/pin') {
-      const clientId = url.searchParams.get('client_id');
-      if (!clientId) return send(res, 400, { error: 'client_id required' });
+      const clientId = url.searchParams.get('client_id') || process.env.SIMKL_CLIENT_ID;
+      if (!clientId) return send(res, 400, { error: 'Add the Simkl app ID first' });
       try {
         return send(res, 200, await simklPinStart(clientId), { 'Cache-Control': 'no-store' });
       } catch (err) {
@@ -155,8 +165,8 @@ export async function handle(req, res) {
     }
     const pin = path.match(/^\/api\/simkl\/pin\/([A-Za-z0-9]+)$/);
     if (pin) {
-      const clientId = url.searchParams.get('client_id');
-      if (!clientId) return send(res, 400, { error: 'client_id required' });
+      const clientId = url.searchParams.get('client_id') || process.env.SIMKL_CLIENT_ID;
+      if (!clientId) return send(res, 400, { error: 'Add the Simkl app ID first' });
       try {
         return send(res, 200, await simklPinCheck(clientId, pin[1]), { 'Cache-Control': 'no-store' });
       } catch (err) {
@@ -178,11 +188,11 @@ export async function handle(req, res) {
     }
 
     if (route === 'configure') {
-      const html = renderConfigure({ catalogs: CATALOGS, cfg: cfgSeg ? cfg : DEFAULT_CONFIG, encrypted: !!process.env.CONFIG_SECRET });
+      const html = renderConfigure({ catalogs: CATALOGS, cfg: cfgSeg ? cfg : DEFAULT_CONFIG, encrypted: !!process.env.CONFIG_SECRET, server: serverKeyFlags() });
       return send(res, 200, html, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
     }
     if (route === 'manifest.json') {
-      return send(res, 200, await buildManifest(cfg, baseUrl(req)), { 'Cache-Control': 'public, max-age=3600' });
+      return send(res, 200, await buildManifest(effectiveConfig(cfg), baseUrl(req)), { 'Cache-Control': 'public, max-age=3600' });
     }
     return handleCatalog(res, cfg, decodeURIComponent(type), decodeURIComponent(id), extra);
   } catch (err) {

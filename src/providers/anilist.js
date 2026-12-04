@@ -166,3 +166,48 @@ export async function anilistByIds(ids, cfg) {
   });
   return new Map(media.map((m) => [m.id, m]));
 }
+
+// Used by the configure page check line.
+export async function verifyAnilist(cfg) {
+  try {
+    if (cfg.anilistToken) {
+      const data = await gql('query { Viewer { name } }', {}, cfg.anilistToken);
+      return { ok: true, message: `Connected as ${data.Viewer.name}` };
+    }
+    if (!cfg.anilistUser) return { ok: true, message: 'Public catalogs work without an account. Add your username for your lists' };
+    const data = await gql(
+      `query ($u: String) { User(name: $u) { name statistics { anime { count } } } }`,
+      { u: cfg.anilistUser },
+    );
+    const user = data.User;
+    try {
+      await gql(
+        `query ($u: String) { MediaListCollection(userName: $u, type: ANIME, status: CURRENT) { lists { name } } }`,
+        { u: cfg.anilistUser },
+      );
+    } catch {
+      return { ok: false, message: `Found ${user.name}, but the list is private. Make it public in AniList settings` };
+    }
+    return { ok: true, message: `Found ${user.name}: ${user.statistics?.anime?.count ?? 0} anime on the list` };
+  } catch (err) {
+    if (/not found/i.test(err.message)) return { ok: false, message: `No AniList user called "${cfg.anilistUser}"` };
+    if (/invalid token/i.test(err.message) || err.status === 400 || err.status === 401) return { ok: false, message: 'This AniList token was rejected' };
+    return { ok: false, message: `AniList did not answer (${err.status || err.message})` };
+  }
+}
+
+// Batch lookup by MyAnimeList IDs, used to give MAL results English titles
+// and full-size posters. Returns Map(malId -> AniList media).
+export async function anilistByMalIds(malIds, cfg) {
+  const unique = [...new Set(malIds.filter(Boolean))].slice(0, 50);
+  if (!unique.length) return new Map();
+  const media = await memo(`al:malids:${unique.join(',')}`, 6 * 3600e3, async () => {
+    const data = await gql(
+      `query ($ids: [Int]) { Page(page: 1, perPage: 50) { media(type: ANIME, idMal_in: $ids) { ${FIELDS} } } }`,
+      { ids: unique },
+      cfg.anilistToken,
+    );
+    return data.Page.media;
+  });
+  return new Map(media.map((m) => [m.idMal, m]));
+}

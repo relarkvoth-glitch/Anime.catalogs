@@ -11,11 +11,34 @@ const genre = (options) => ({ name: 'genre', isRequired: false, options });
 
 // `needs`: list of alternatives; each alternative is a list of config fields
 // that must all be filled in. Example: [['a'], ['b', 'c']] = a OR (b AND c).
-const MAL = [['malClientId']];
-const MAL_USER = [['malClientId', 'malUser']];
+const MAL_USER = [['malUser']];
 const ANILIST_USER = [['anilistUser'], ['anilistToken']];
-const SIMKL_USER = [['simklClientId', 'simklToken']];
+const SIMKL_USER = [['simklToken', 'simklClientId']];
 const TVDB = [['tvdbKey']];
+
+// Keys set once on the server (Vercel environment variables). They are used
+// when the addon URL does not carry its own, and never shown on the page.
+export function serverKeys() {
+  return {
+    malClientId: process.env.MAL_CLIENT_ID || '',
+    simklClientId: process.env.SIMKL_CLIENT_ID || '',
+    tvdbKey: process.env.TVDB_API_KEY || '',
+    tvdbPin: process.env.TVDB_PIN || '',
+  };
+}
+
+export function serverKeyFlags() {
+  return Object.fromEntries(Object.entries(serverKeys()).map(([k, v]) => [k, !!v]));
+}
+
+export function effectiveConfig(cfg) {
+  const out = { ...cfg };
+  const server = serverKeys();
+  for (const [k, v] of Object.entries(server)) if (!out[k] && v) out[k] = v;
+  // A TVDB PIN belongs to a key: only borrow the server PIN with the server key.
+  if (cfg.tvdbKey && !cfg.tvdbPin) delete out.tvdbPin;
+  return out;
+}
 
 export function meetsNeeds(cat, cfg) {
   return !cat.needs || cat.needs.some((alt) => alt.every((f) => !!cfg[f]));
@@ -32,12 +55,12 @@ export const CATALOGS = [
   { id: 'anilist.watching', provider: 'anilist', key: 'watching', type: 'series', name: 'AniList Watching', extra: [skip], on: true, needs: ANILIST_USER },
   { id: 'anilist.planning', provider: 'anilist', key: 'planning', type: 'series', name: 'AniList Planning', extra: [skip], on: true, needs: ANILIST_USER },
 
-  { id: 'mal.airing', provider: 'mal', key: 'airing', type: 'series', name: 'MAL Top Airing', extra: [skip], on: true, needs: MAL },
-  { id: 'mal.season', provider: 'mal', key: 'season', type: 'series', name: 'MAL This Season', extra: [skip], on: false, needs: MAL },
-  { id: 'mal.top', provider: 'mal', key: 'top', type: 'series', name: 'MAL Top Series', extra: [skip], on: true, needs: MAL },
-  { id: 'mal.popular', provider: 'mal', key: 'popular', type: 'series', name: 'MAL Most Popular', extra: [skip], on: false, needs: MAL },
-  { id: 'mal.upcoming', provider: 'mal', key: 'upcoming', type: 'series', name: 'MAL Most Anticipated', extra: [skip], on: false, needs: MAL },
-  { id: 'mal.movies', provider: 'mal', key: 'movies', type: 'movie', name: 'MAL Top Movies', extra: [skip], on: false, needs: MAL },
+  { id: 'mal.airing', provider: 'mal', key: 'airing', type: 'series', name: 'MAL Top Airing', extra: [skip], on: true },
+  { id: 'mal.season', provider: 'mal', key: 'season', type: 'series', name: 'MAL This Season', extra: [skip], on: false },
+  { id: 'mal.top', provider: 'mal', key: 'top', type: 'series', name: 'MAL Top Series', extra: [skip], on: true },
+  { id: 'mal.popular', provider: 'mal', key: 'popular', type: 'series', name: 'MAL Most Popular', extra: [skip], on: false },
+  { id: 'mal.upcoming', provider: 'mal', key: 'upcoming', type: 'series', name: 'MAL Most Anticipated', extra: [skip], on: false },
+  { id: 'mal.movies', provider: 'mal', key: 'movies', type: 'movie', name: 'MAL Top Movies', extra: [skip], on: false },
   { id: 'mal.watching', provider: 'mal', key: 'watching', type: 'series', name: 'MAL Watching', extra: [skip], on: true, needs: MAL_USER },
   { id: 'mal.plan', provider: 'mal', key: 'plan_to_watch', type: 'series', name: 'MAL Plan to Watch', extra: [skip], on: true, needs: MAL_USER },
 

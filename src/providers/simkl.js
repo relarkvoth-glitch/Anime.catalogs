@@ -122,3 +122,19 @@ export async function simklPinStart(clientId) {
 export async function simklPinCheck(clientId, code) {
   return fetchJson(`${API}/oauth/pin/${encodeURIComponent(code)}?${new URLSearchParams({ client_id: clientId, ...APP })}`);
 }
+
+// Used by the configure page check line.
+export async function verifySimkl(cfg) {
+  if (!cfg.simklToken) return { ok: true, message: 'Trending works without an account. Connect to add your watchlists' };
+  if (!cfg.simklClientId) return { ok: false, message: 'Missing Simkl app ID' };
+  try {
+    const json = await fetchJson(`${API}/users/settings?${params(cfg)}`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${cfg.simklToken}` },
+    });
+    return { ok: true, message: `Connected as ${json?.user?.name || 'your Simkl account'}` };
+  } catch (err) {
+    if (err.status === 412) return { ok: false, message: 'Simkl does not recognise this app ID' };
+    return { ok: false, message: err.status === 401 ? 'Simkl login expired. Tap Reconnect' : `Simkl did not accept this login (${err.status || err.message})` };
+  }
+}

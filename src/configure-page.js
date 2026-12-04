@@ -5,7 +5,7 @@ function safeJson(v) {
   return JSON.stringify(v).replace(/</g, '\\u003c');
 }
 
-export function renderConfigure({ catalogs, cfg, encrypted }) {
+export function renderConfigure({ catalogs, cfg, encrypted, server = {} }) {
   const cats = catalogs.map((c) => ({
     id: c.id,
     name: c.name,
@@ -28,6 +28,7 @@ export function renderConfigure({ catalogs, cfg, encrypted }) {
     font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   body { margin: 0; background: var(--bg); color: var(--text); line-height: 1.45; }
   main { max-width: 860px; margin: 0 auto; padding: 32px 20px 80px; }
   header { display: flex; gap: 16px; align-items: center; margin-bottom: 8px; }
@@ -84,6 +85,16 @@ export function renderConfigure({ catalogs, cfg, encrypted }) {
     #installWeb { display: none !important; }
     .install .url { margin-top: 8px; }
   }
+  .check { display: none; margin-top: 10px; font-size: 13px; line-height: 1.35; padding: 8px 10px; border-radius: 8px; background: #110f18; }
+  .check.show { display: flex; gap: 8px; align-items: flex-start; }
+  .check .icon { font-weight: 700; flex: none; }
+  .check.ok { color: var(--ok); }
+  .check.bad { color: #ff7b7b; }
+  .check.busy, .check.info { color: var(--muted); }
+  details { margin-top: 12px; font-size: 13px; }
+  details summary { color: var(--accent2); cursor: pointer; }
+  details input { margin-top: 6px; }
+  .opt-tag { font-size: 11px; font-weight: 600; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; margin-left: 6px; }
   .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--ok); color: #062; padding: 8px 14px; border-radius: 8px; font-weight: 600; opacity: 0; transition: opacity .2s; }
   .toast.show { opacity: 1; }
 </style>
@@ -96,58 +107,74 @@ export function renderConfigure({ catalogs, cfg, encrypted }) {
       <h1>Anime Catalogs</h1>
     </div>
   </header>
-  <p class="lede">Anime-only catalogs for Stremio and Nuvio. AniList and Simkl trending work with no keys. Add your own keys to unlock MyAnimeList, TVDB and your personal lists.</p>
+  <p class="lede">Anime-only catalogs for Stremio and Nuvio. Everything works without API keys: type your usernames to add your own lists, and each source shows a check line so you know it works.</p>
 
-  <h2>Sources and keys</h2>
+  <h2>Your accounts</h2>
   <div class="grid">
     <section class="card">
-      <h3>AniList <a href="https://anilist.co/settings/developer" target="_blank" rel="noopener">Get a token</a></h3>
-      <p class="hint">No key needed for public catalogs. Username shows your public lists; a token also covers private lists.</p>
+      <h3>AniList</h3>
+      <p class="hint">Type your username. No key needed; your list must be public.</p>
       <label for="anilistUser">Username</label>
-      <input type="text" id="anilistUser" autocomplete="off">
-      <label for="anilistToken">Access token (optional)</label>
-      <input type="password" id="anilistToken" autocomplete="off">
+      <input type="text" id="anilistUser" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <div class="check" id="check-anilist"></div>
+      <details>
+        <summary>Private list?</summary>
+        <p class="hint">Paste an AniList access token instead (<a href="https://anilist.co/settings/developer" target="_blank" rel="noopener">how to get one</a>).</p>
+        <input type="password" id="anilistToken" autocomplete="off" placeholder="Access token">
+      </details>
     </section>
 
     <section class="card">
-      <h3>MyAnimeList <a href="https://myanimelist.net/apiconfig" target="_blank" rel="noopener">Create a Client ID</a></h3>
-      <p class="hint">App type "other". Only the Client ID is used. Your list must be public.</p>
-      <label for="malClientId">Client ID</label>
-      <input type="password" id="malClientId" autocomplete="off">
-      <label for="malUser">Username (for your lists)</label>
-      <input type="text" id="malUser" autocomplete="off">
+      <h3>MyAnimeList</h3>
+      <p class="hint">Type your username. No key needed; your list must be public.</p>
+      <label for="malUser">Username</label>
+      <input type="text" id="malUser" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <div class="check" id="check-mal"></div>
+      <details>
+        <summary>Use your own API key (optional)</summary>
+        <p class="hint">Not needed. With a <a href="https://myanimelist.net/apiconfig" target="_blank" rel="noopener">MAL Client ID</a> the official API is used, with the keyless route as backup.</p>
+        <input type="password" id="malClientId" autocomplete="off" placeholder="Client ID">
+      </details>
     </section>
 
     <section class="card">
-      <h3>Simkl <a href="https://simkl.com/settings/developer/new/" target="_blank" rel="noopener">Create an app</a></h3>
-      <p class="hint">Trending needs nothing. Your watchlists need a Client ID and a login.</p>
-      <label for="simklClientId">Client ID</label>
-      <input type="password" id="simklClientId" autocomplete="off">
-      <label for="simklToken">Access token</label>
+      <h3>Simkl</h3>
+      <p class="hint">Trending works without an account. Connect to add your Watching and Plan to Watch lists.</p>
       <div class="row">
-        <input type="password" id="simklToken" autocomplete="off">
-        <button type="button" class="small" id="simklLogin">Log in</button>
+        <button type="button" class="primary" id="simklLogin">Connect Simkl</button>
+        <button type="button" id="simklLogout" hidden>Disconnect</button>
       </div>
+      <input type="hidden" id="simklToken">
       <div class="pin" id="simklPin" hidden></div>
+      <div class="check" id="check-simkl"></div>
+      <details id="simklAppBox">
+        <summary>Use your own Simkl app</summary>
+        <p class="hint">Only needed if Connect asks for it. Create one at <a href="https://simkl.com/settings/developer/new/" target="_blank" rel="noopener">simkl.com</a> and paste its Client ID.</p>
+        <input type="password" id="simklClientId" autocomplete="off" placeholder="Client ID">
+      </details>
     </section>
 
     <section class="card">
-      <h3>TVDB <a href="https://thetvdb.com/api-information" target="_blank" rel="noopener">Get an API key</a></h3>
-      <p class="hint">Adds TVDB's anime rankings. The PIN is only for user-supported keys.</p>
-      <label for="tvdbKey">API key</label>
-      <input type="password" id="tvdbKey" autocomplete="off">
-      <label for="tvdbPin">Subscriber PIN (optional)</label>
-      <input type="password" id="tvdbPin" autocomplete="off">
+      <h3>TVDB <span class="opt-tag">optional</span></h3>
+      <p class="hint" id="tvdbHint">Adds TVDB's anime rankings. Needs an <a href="https://thetvdb.com/api-information" target="_blank" rel="noopener">API key</a>; TVDB has no account to link.</p>
+      <div id="tvdbFields">
+        <label for="tvdbKey">API key</label>
+        <input type="password" id="tvdbKey" autocomplete="off">
+        <label for="tvdbPin">Subscriber PIN (only for user-supported keys)</label>
+        <input type="password" id="tvdbPin" autocomplete="off">
+      </div>
+      <div class="check" id="check-tvdb"></div>
     </section>
+
     <section class="card">
       <h3>Import from another addon</h3>
-      <p class="hint">Paste the manifest link of another catalog addon, for example your Xperience addon, then tap Load. Its anime catalogs are ticked for you. The link is stored inside your addon URL.</p>
+      <p class="hint">Paste the manifest link of another catalog addon, for example your Xperience addon, then tap Load. Its anime catalogs are ticked for you.</p>
       <label for="extUrl">Addon link (ends in /manifest.json)</label>
       <div class="row">
         <input type="password" id="extUrl" autocomplete="off">
         <button type="button" class="small" id="extLoad">Load</button>
       </div>
-      <div class="pin" id="extStatus" hidden></div>
+      <div class="check" id="check-ext"></div>
     </section>
   </div>
 
@@ -190,12 +217,14 @@ export function renderConfigure({ catalogs, cfg, encrypted }) {
 
 <script type="application/json" id="catalogData">${safeJson(cats)}</script>
 <script type="application/json" id="configData">${safeJson(cfg)}</script>
+<script type="application/json" id="serverData">${safeJson(server)}</script>
 <script>
 (() => {
   const CATS = JSON.parse(document.getElementById('catalogData').textContent);
   const CFG = JSON.parse(document.getElementById('configData').textContent);
+  const SERVER = JSON.parse(document.getElementById('serverData').textContent);
   const FIELD_LABEL = { malClientId: 'MAL Client ID', malUser: 'MAL username', anilistUser: 'AniList username',
-    anilistToken: 'AniList token', simklClientId: 'Simkl Client ID', simklToken: 'Simkl login', tvdbKey: 'TVDB key', extUrl: 'addon link' };
+    anilistToken: 'AniList token', simklClientId: 'Simkl app ID', simklToken: 'Simkl connection', tvdbKey: 'TVDB key', extUrl: 'addon link' };
   const FIELDS = ['anilistUser', 'anilistToken', 'malClientId', 'malUser', 'simklClientId', 'simklToken', 'tvdbKey', 'tvdbPin', 'extUrl'];
   const $ = (id) => document.getElementById(id);
 
@@ -210,7 +239,8 @@ export function renderConfigure({ catalogs, cfg, encrypted }) {
   $('showAdult').checked = !!CFG.showAdult;
 
   const val = (f) => $(f).value.trim();
-  const meets = (c) => !c.needs || c.needs.some((alt) => alt.every((f) => !!val(f)));
+  const has = (f) => !!val(f) || !!SERVER[f];
+  const meets = (c) => !c.needs || c.needs.some((alt) => alt.every(has));
   const needText = (c) => 'needs ' + c.needs.map((alt) => alt.map((f) => FIELD_LABEL[f] || f).join(' + ')).join(' or ');
 
   function renderCats() {
@@ -272,7 +302,66 @@ export function renderConfigure({ catalogs, cfg, encrypted }) {
     }, 250);
   }
 
-  for (const f of FIELDS) $(f).addEventListener('input', () => { renderCats(); update(); });
+  // ---- check lines -------------------------------------------------------
+  const CHECK_FIELDS = {
+    anilist: ['anilistUser', 'anilistToken'],
+    mal: ['malUser', 'malClientId'],
+    simkl: ['simklToken', 'simklClientId'],
+    tvdb: ['tvdbKey', 'tvdbPin'],
+  };
+  function showCheck(id, state, message) {
+    const el = $(id);
+    el.className = 'check show ' + state;
+    const icon = { ok: '✓', bad: '✗', busy: '…', info: 'i' }[state] || '';
+    el.innerHTML = '<span class="icon"></span><span class="msg"></span>';
+    el.querySelector('.icon').textContent = icon;
+    el.querySelector('.msg').textContent = message;
+  }
+  const checkTimers = {};
+  const checkSeq = {};
+  function scheduleCheck(service, delay = 700) {
+    clearTimeout(checkTimers[service]);
+    checkTimers[service] = setTimeout(() => runCheck(service), delay);
+  }
+  async function runCheck(service) {
+    const body = { service };
+    for (const f of CHECK_FIELDS[service]) if (val(f)) body[f] = val(f);
+    const seqNo = (checkSeq[service] = (checkSeq[service] || 0) + 1);
+    showCheck('check-' + service, 'busy', 'Checking…');
+    try {
+      const r = await fetch('/api/verify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const res = await r.json();
+      if (seqNo !== checkSeq[service]) return;
+      const filled = CHECK_FIELDS[service].some((f) => val(f));
+      showCheck('check-' + service, res.ok ? (filled ? 'ok' : 'info') : 'bad', res.message);
+    } catch (e) {
+      if (seqNo === checkSeq[service]) showCheck('check-' + service, 'bad', 'Could not check: ' + e.message);
+    }
+  }
+  const SERVICE_OF = {};
+  for (const [svc, fs] of Object.entries(CHECK_FIELDS)) for (const f of fs) SERVICE_OF[f] = svc;
+
+  for (const f of FIELDS) $(f).addEventListener('input', () => {
+    renderCats(); update();
+    if (SERVICE_OF[f]) scheduleCheck(SERVICE_OF[f]);
+  });
+
+  // Keys saved on the server: hide the fields that are not needed.
+  if (SERVER.tvdbKey) {
+    $('tvdbHint').textContent = 'Ready: uses the TVDB key saved on the server.';
+    if (!val('tvdbKey')) $('tvdbFields').hidden = true;
+  }
+  if (!SERVER.simklClientId) $('simklAppBox').open = true;
+  function refreshSimklButtons() {
+    const connected = !!val('simklToken');
+    $('simklLogin').textContent = connected ? 'Reconnect Simkl' : 'Connect Simkl';
+    $('simklLogout').hidden = !connected;
+  }
+  $('simklLogout').onclick = () => {
+    $('simklToken').value = '';
+    $('simklPin').hidden = true;
+    refreshSimklButtons(); renderCats(); update(); runCheck('simkl');
+  };
   document.querySelectorAll('input[name=idMode], input[name=titleLang], #showAdult').forEach((el) => el.addEventListener('change', update));
 
   $('copyUrl').onclick = async () => {
@@ -289,26 +378,32 @@ export function renderConfigure({ catalogs, cfg, encrypted }) {
     const clientId = val('simklClientId');
     const box = $('simklPin');
     box.hidden = false;
-    if (!clientId) { box.textContent = 'Enter your Simkl Client ID first.'; return; }
+    if (!clientId && !SERVER.simklClientId) {
+      $('simklAppBox').open = true;
+      box.textContent = 'This server has no Simkl app yet. Paste a Simkl Client ID under "Use your own Simkl app" first.';
+      return;
+    }
+    const cid = clientId ? '?client_id=' + encodeURIComponent(clientId) : '';
     clearInterval(pinTimer);
+    box.textContent = 'Getting a code…';
     try {
-      const r = await fetch('/api/simkl/pin?client_id=' + encodeURIComponent(clientId));
+      const r = await fetch('/api/simkl/pin' + cid);
       const pin = await r.json();
       if (!pin.user_code) throw new Error(pin.message || pin.error || 'no code returned');
-      box.innerHTML = 'Go to <a target="_blank" rel="noopener" style="color:var(--accent2)" href="' +
-        (pin.verification_url || pin.verification_uri || 'https://simkl.com/pin') + '">simkl.com/pin</a> and enter <code></code>';
+      box.innerHTML = 'Open <a target="_blank" rel="noopener" style="color:var(--accent2)" href="' +
+        (pin.verification_uri || pin.verification_url || 'https://simkl.com/pin') + '">simkl.com/pin</a>, enter this code, approve, then come back here: <code></code>';
       box.querySelector('code').textContent = pin.user_code;
       const started = Date.now();
       const every = Math.max(5, pin.interval || 5) * 1000;
       const ttl = (pin.expires_in || 900) * 1000;
       pinTimer = setInterval(async () => {
         if (Date.now() - started > ttl) { clearInterval(pinTimer); box.textContent = 'Code expired. Try again.'; return; }
-        const c = await (await fetch('/api/simkl/pin/' + pin.user_code + '?client_id=' + encodeURIComponent(clientId))).json();
+        const c = await (await fetch('/api/simkl/pin/' + pin.user_code + cid)).json();
         if (c.result === 'OK' && c.access_token) {
           clearInterval(pinTimer);
           $('simklToken').value = c.access_token;
-          box.textContent = 'Logged in to Simkl.';
-          renderCats(); update();
+          box.hidden = true;
+          refreshSimklButtons(); renderCats(); update(); runCheck('simkl');
         } else if (c.device_code) {
           clearInterval(pinTimer); box.textContent = 'Code expired. Try again.';
         }
@@ -321,10 +416,9 @@ export function renderConfigure({ catalogs, cfg, encrypted }) {
   // Import from another addon
   async function loadExt(fresh) {
     const link = val('extUrl');
-    const box = $('extStatus');
-    box.hidden = false;
-    if (!link) { box.textContent = 'Paste the addon link first.'; return; }
-    box.textContent = 'Loading…';
+    const say = (state, msg) => showCheck('check-ext', state, msg);
+    if (!link) { say('bad', 'Paste the addon link first.'); return; }
+    say('busy', 'Loading…');
     try {
       const r = await fetch('/api/remote-catalogs?url=' + encodeURIComponent(link));
       const data = await r.json();
@@ -340,16 +434,18 @@ export function renderConfigure({ catalogs, cfg, encrypted }) {
       }
       order = order.filter((id) => !id.startsWith('x~') || newIds.has(id));
       const picked = data.catalogs.filter((c) => enabled.has(c.id)).length;
-      box.textContent = data.name + ': ' + data.catalogs.length + ' catalogs found, ' + picked + ' ticked. Adjust them in the list below.';
+      say('ok', 'Works. ' + data.name + ': ' + data.catalogs.length + ' catalogs found, ' + picked + ' ticked in the list below.');
       renderCats(); update();
     } catch (e) {
-      box.textContent = 'Could not load that addon: ' + e.message;
+      say('bad', 'Not working: ' + e.message);
     }
   }
   $('extLoad').onclick = () => loadExt(true);
 
   renderCats();
   update();
+  refreshSimklButtons();
+  for (const svc of Object.keys(CHECK_FIELDS)) runCheck(svc);
   if (CFG.extUrl) loadExt(false);
 })();
 </script>
