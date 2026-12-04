@@ -7,6 +7,7 @@ import { tvdbCatalog, verifyTvdb } from './providers/tvdb.js';
 const VERIFY = { anilist: verifyAnilist, mal: verifyMal, simkl: verifySimkl, tvdb: verifyTvdb };
 import { resolveId } from './mapping.js';
 import { mapLimit, rating10, PAGE_SIZE } from './util.js';
+import { getMeta } from './providers/meta.js';
 import { renderConfigure } from './configure-page.js';
 import { isExternalId, externalCatalog, listRemoteCatalogs, validManifestUrl } from './providers/external.js';
 import { LOGO_SVG } from './logo.js';
@@ -175,6 +176,19 @@ export async function handle(req, res) {
     }
 
     // Addon routes, with or without a config segment in front.
+    const metaRoute = path.match(/^(?:\/([^/]+))?\/meta\/([^/]+)\/([^/]+?)\.json$/);
+    if (metaRoute) {
+      const [, seg, mType, mId] = metaRoute;
+      let mCfg;
+      try {
+        mCfg = decodeConfig(seg);
+      } catch {
+        return send(res, 400, { error: 'Invalid config in URL' });
+      }
+      const meta = await getMeta(decodeURIComponent(mType), decodeURIComponent(mId), mCfg);
+      return send(res, 200, { meta }, { 'Cache-Control': meta ? 'public, max-age=21600, s-maxage=21600' : 'public, max-age=300' });
+    }
+
     const m = path.match(/^(?:\/([^/]+))?\/(configure|manifest\.json|catalog\/([^/]+)\/([^/]+?)(?:\/([^/]+?))?\.json)$/);
     if (!m) return send(res, 404, { error: 'Not found' });
     const [, cfgSeg, route, type, id, extra] = m;

@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { ANILIST_GENRES } from './providers/anilist.js';
 import { SIMKL_GENRES } from './providers/simkl.js';
 import { isExternalId, validManifestUrl, externalManifestCatalogs } from './providers/external.js';
+import { META_ID_PREFIXES } from './providers/meta.js';
 
 export const VERSION = '1.0.0';
 
@@ -83,6 +84,7 @@ export const DEFAULT_CONFIG = {
   idMode: 'imdb',
   titleLang: 'english',
   showAdult: false,
+  provideMeta: true,
 };
 
 const SECRET_FIELDS = ['anilistUser', 'anilistToken', 'malClientId', 'malUser', 'simklClientId', 'simklToken', 'tvdbKey', 'tvdbPin'];
@@ -100,6 +102,7 @@ export function normalizeConfig(raw = {}) {
   if (raw.idMode === 'kitsu') cfg.idMode = 'kitsu';
   if (raw.titleLang === 'romaji') cfg.titleLang = 'romaji';
   cfg.showAdult = raw.showAdult === true;
+  cfg.provideMeta = raw.provideMeta !== false;
   for (const f of SECRET_FIELDS) {
     if (typeof raw[f] === 'string' && raw[f].trim()) cfg[f] = raw[f].trim().slice(0, 2000);
   }
@@ -166,7 +169,9 @@ export async function buildManifest(cfg, baseUrl) {
       'plus catalogs imported from another addon if you add one. ' +
       'Items use IMDb or Kitsu IDs so your usual stream addons work.',
     logo: `${baseUrl}/logo.svg`,
-    resources: ['catalog'],
+    resources: cfg.provideMeta
+      ? ['catalog', { name: 'meta', types, idPrefixes: META_ID_PREFIXES }]
+      : ['catalog'],
     types,
     catalogs,
     behaviorHints: { configurable: true, configurationRequired: false },

@@ -198,6 +198,8 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {} }) {
     <div class="opt">
       <div class="title">Content</div>
       <label><input type="checkbox" id="showAdult"> Include adult (18+) titles</label>
+      <label><input type="checkbox" id="provideMeta"> Provide title details pages</label>
+      <div class="sub">Lets Nuvio and Stremio open every title without Cinemeta or another details addon. Turn it off only if another addon already does this.</div>
     </div>
   </div>
 
@@ -237,6 +239,7 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {} }) {
   document.querySelector('input[name=idMode][value=' + (CFG.idMode || 'imdb') + ']').checked = true;
   document.querySelector('input[name=titleLang][value=' + (CFG.titleLang || 'english') + ']').checked = true;
   $('showAdult').checked = !!CFG.showAdult;
+  $('provideMeta').checked = CFG.provideMeta !== false;
 
   const val = (f) => $(f).value.trim();
   const has = (f) => !!val(f) || !!SERVER[f];
@@ -278,6 +281,7 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {} }) {
       idMode: document.querySelector('input[name=idMode]:checked').value,
       titleLang: document.querySelector('input[name=titleLang]:checked').value,
       showAdult: $('showAdult').checked,
+      provideMeta: $('provideMeta').checked,
     };
     for (const f of FIELDS) if (val(f)) cfg[f] = val(f);
     return cfg;
@@ -362,7 +366,7 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {} }) {
     $('simklPin').hidden = true;
     refreshSimklButtons(); renderCats(); update(); runCheck('simkl');
   };
-  document.querySelectorAll('input[name=idMode], input[name=titleLang], #showAdult').forEach((el) => el.addEventListener('change', update));
+  document.querySelectorAll('input[name=idMode], input[name=titleLang], #showAdult, #provideMeta').forEach((el) => el.addEventListener('change', update));
 
   $('copyUrl').onclick = async () => {
     if (!manifestUrl) return;
