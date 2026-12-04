@@ -1,0 +1,144 @@
+import crypto from 'node:crypto';
+import { ANILIST_GENRES } from './providers/anilist.js';
+import { SIMKL_GENRES } from './providers/simkl.js';
+
+export const VERSION = '1.0.0';
+
+const skip = { name: 'skip', isRequired: false };
+const search = { name: 'search', isRequired: true };
+const genre = (options) => ({ name: 'genre', isRequired: false, options });
+
+// `needs`: list of alternatives; each alternative is a list of config fields
+// that must all be filled in. Example: [['a'], ['b', 'c']] = a OR (b AND c).
+const MAL = [['malClientId']];
+const MAL_USER = [['malClientId', 'malUser']];
+const ANILIST_USER = [['anilistUser'], ['anilistToken']];
+const SIMKL_USER = [['simklClientId', 'simklToken']];
+const TVDB = [['tvdbKey']];
+
+export function meetsNeeds(cat, cfg) {
+  return !cat.needs || cat.needs.some((alt) => alt.every((f) => !!cfg[f]));
+}
+
+// Every catalog the addon can expose. `on` = enabled by default.
+export const CATALOGS = [
+  { id: 'anilist.trending', provider: 'anilist', key: 'trending', type: 'series', name: 'AniList Trending', extra: [genre(ANILIST_GENRES), skip], on: true },
+  { id: 'anilist.season', provider: 'anilist', key: 'season', type: 'series', name: 'AniList This Season', extra: [genre(ANILIST_GENRES), skip], on: true },
+  { id: 'anilist.upcoming', provider: 'anilist', key: 'upcoming', type: 'series', name: 'AniList Next Season', extra: [genre(ANILIST_GENRES), skip], on: false },
+  { id: 'anilist.popular', provider: 'anilist', key: 'popular', type: 'series', name: 'AniList All-Time Popular', extra: [genre(ANILIST_GENRES), skip], on: true },
+  { id: 'anilist.top', provider: 'anilist', key: 'top', type: 'series', name: 'AniList Top Rated', extra: [genre(ANILIST_GENRES), skip], on: true },
+  { id: 'anilist.movies', provider: 'anilist', key: 'movies', type: 'movie', name: 'AniList Popular Movies', extra: [genre(ANILIST_GENRES), skip], on: true },
+  { id: 'anilist.watching', provider: 'anilist', key: 'watching', type: 'series', name: 'AniList Watching', extra: [skip], on: true, needs: ANILIST_USER },
+  { id: 'anilist.planning', provider: 'anilist', key: 'planning', type: 'series', name: 'AniList Planning', extra: [skip], on: true, needs: ANILIST_USER },
+
+  { id: 'mal.airing', provider: 'mal', key: 'airing', type: 'series', name: 'MAL Top Airing', extra: [skip], on: true, needs: MAL },
+  { id: 'mal.season', provider: 'mal', key: 'season', type: 'series', name: 'MAL This Season', extra: [skip], on: false, needs: MAL },
+  { id: 'mal.top', provider: 'mal', key: 'top', type: 'series', name: 'MAL Top Series', extra: [skip], on: true, needs: MAL },
+  { id: 'mal.popular', provider: 'mal', key: 'popular', type: 'series', name: 'MAL Most Popular', extra: [skip], on: false, needs: MAL },
+  { id: 'mal.upcoming', provider: 'mal', key: 'upcoming', type: 'series', name: 'MAL Most Anticipated', extra: [skip], on: false, needs: MAL },
+  { id: 'mal.movies', provider: 'mal', key: 'movies', type: 'movie', name: 'MAL Top Movies', extra: [skip], on: false, needs: MAL },
+  { id: 'mal.watching', provider: 'mal', key: 'watching', type: 'series', name: 'MAL Watching', extra: [skip], on: true, needs: MAL_USER },
+  { id: 'mal.plan', provider: 'mal', key: 'plan_to_watch', type: 'series', name: 'MAL Plan to Watch', extra: [skip], on: true, needs: MAL_USER },
+
+  { id: 'simkl.today', provider: 'simkl', key: 'today', type: 'series', name: 'Simkl Trending Today', extra: [skip], on: false },
+  { id: 'simkl.week', provider: 'simkl', key: 'week', type: 'series', name: 'Simkl Trending This Week', extra: [skip], on: true },
+  { id: 'simkl.month', provider: 'simkl', key: 'month', type: 'series', name: 'Simkl Trending This Month', extra: [genre(SIMKL_GENRES), skip], on: false },
+  { id: 'simkl.movies', provider: 'simkl', key: 'movies', type: 'movie', name: 'Simkl Trending Movies', extra: [skip], on: false },
+  { id: 'simkl.watching', provider: 'simkl', key: 'watching', type: 'series', name: 'Simkl Watching', extra: [skip], on: true, needs: SIMKL_USER },
+  { id: 'simkl.plan', provider: 'simkl', key: 'plantowatch', type: 'series', name: 'Simkl Plan to Watch', extra: [skip], on: true, needs: SIMKL_USER },
+
+  { id: 'tvdb.top', provider: 'tvdb', key: 'top', type: 'series', name: 'TVDB Top Anime', extra: [skip], on: true, needs: TVDB },
+  { id: 'tvdb.airing', provider: 'tvdb', key: 'airing', type: 'series', name: 'TVDB Continuing Anime', extra: [skip], on: false, needs: TVDB },
+
+  { id: 'search.series', provider: 'anilist', key: 'search_series', type: 'series', name: 'Anime Search', extra: [search, skip], on: true },
+  { id: 'search.movie', provider: 'anilist', key: 'search_movie', type: 'movie', name: 'Anime Search', extra: [search, skip], on: true },
+];
+
+export const DEFAULT_CONFIG = {
+  catalogs: CATALOGS.filter((c) => c.on).map((c) => c.id),
+  idMode: 'imdb',
+  titleLang: 'english',
+  showAdult: false,
+};
+
+const SECRET_FIELDS = ['anilistUser', 'anilistToken', 'malClientId', 'malUser', 'simklClientId', 'simklToken', 'tvdbKey', 'tvdbPin'];
+
+export function normalizeConfig(raw = {}) {
+  const cfg = { ...DEFAULT_CONFIG };
+  if (Array.isArray(raw.catalogs)) {
+    const known = new Set(CATALOGS.map((c) => c.id));
+    cfg.catalogs = raw.catalogs.filter((id) => known.has(id));
+  }
+  if (raw.idMode === 'kitsu') cfg.idMode = 'kitsu';
+  if (raw.titleLang === 'romaji') cfg.titleLang = 'romaji';
+  cfg.showAdult = raw.showAdult === true;
+  for (const f of SECRET_FIELDS) {
+    if (typeof raw[f] === 'string' && raw[f].trim()) cfg[f] = raw[f].trim().slice(0, 2000);
+  }
+  return cfg;
+}
+
+// --- Config <-> URL segment ------------------------------------------------
+// Plain: base64url(JSON). If CONFIG_SECRET is set on the server, configs are
+// AES-256-GCM encrypted so your keys are not readable from the addon URL.
+
+function secretKey() {
+  const s = process.env.CONFIG_SECRET;
+  return s ? crypto.createHash('sha256').update(s).digest() : null;
+}
+
+export function encodeConfig(cfg) {
+  const json = Buffer.from(JSON.stringify(cfg));
+  const key = secretKey();
+  if (!key) return json.toString('base64url');
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+  const enc = Buffer.concat([cipher.update(json), cipher.final()]);
+  return 'e.' + Buffer.concat([iv, cipher.getAuthTag(), enc]).toString('base64url');
+}
+
+export function decodeConfig(segment) {
+  if (!segment) return normalizeConfig({});
+  let json;
+  if (segment.startsWith('e.')) {
+    const key = secretKey();
+    if (!key) throw new Error('Encrypted config but CONFIG_SECRET is not set');
+    const buf = Buffer.from(segment.slice(2), 'base64url');
+    const decipher = crypto.createDecipheriv('aes-256-gcm', key, buf.subarray(0, 12));
+    decipher.setAuthTag(buf.subarray(12, 28));
+    json = Buffer.concat([decipher.update(buf.subarray(28)), decipher.final()]).toString();
+  } else {
+    json = Buffer.from(segment, 'base64url').toString();
+  }
+  return normalizeConfig(JSON.parse(json));
+}
+
+// Catalogs that are switched on and have the keys they need.
+export function activeCatalogs(cfg) {
+  const byId = new Map(CATALOGS.map((c) => [c.id, c]));
+  return cfg.catalogs
+    .map((id) => byId.get(id))
+    .filter((c) => c && meetsNeeds(c, cfg));
+}
+
+export function buildManifest(cfg, baseUrl) {
+  const catalogs = activeCatalogs(cfg).map((c) => ({
+    id: c.id,
+    type: c.type,
+    name: c.name,
+    extra: c.extra,
+  }));
+  return {
+    id: 'community.anime.catalogs',
+    version: VERSION,
+    name: 'Anime Catalogs',
+    description:
+      'Anime-only catalogs from AniList, MyAnimeList, Simkl and TVDB, with your own API keys. ' +
+      'Items use IMDb or Kitsu IDs so your usual stream addons work.',
+    logo: `${baseUrl}/logo.svg`,
+    resources: ['catalog'],
+    types: ['series', 'movie'],
+    catalogs,
+    behaviorHints: { configurable: true, configurationRequired: false },
+  };
+}

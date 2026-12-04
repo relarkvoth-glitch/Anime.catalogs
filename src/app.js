@@ -1,0 +1,168 @@
+import { CATALOGS, activeCatalogs, buildManifest, decodeConfig, encodeConfig, normalizeConfig, DEFAULT_CONFIG } from './config.js';
+import { anilistCatalog } from './providers/anilist.js';
+import { malCatalog } from './providers/mal.js';
+import { simklCatalog, simklPinStart, simklPinCheck } from './providers/simkl.js';
+import { tvdbCatalog } from './providers/tvdb.js';
+import { resolveId } from './mapping.js';
+import { mapLimit, rating10, PAGE_SIZE } from './util.js';
+import { renderConfigure } from './configure-page.js';
+import { LOGO_SVG } from './logo.js';
+
+const PROVIDERS = { anilist: anilistCatalog, mal: malCatalog, simkl: simklCatalog, tvdb: tvdbCatalog };
+const USER_LIST_KEYS = new Set(['watching', 'planning', 'plan_to_watch', 'plantowatch']);
+
+function send(res, status, body, headers = {}) {
+  const isString = typeof body === 'string';
+  res.writeHead(status, {
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Headers': '*',
+    'Content-Type': isString ? 'text/plain; charset=utf-8' : 'application/json; charset=utf-8',
+    ...headers,
+  });
+  res.end(isString ? body : JSON.stringify(body));
+}
+
+function baseUrl(req) {
+  const proto = (req.headers['x-forwarded-proto'] || '').split(',')[0] || (req.socket?.encrypted ? 'https' : 'http');
+  const host = req.headers['x-forwarded-host'] || req.headers.host;
+  return `${proto}://${host}`;
+}
+
+async function readBody(req) {
+  if (req.body !== undefined) return typeof req.body === 'string' ? JSON.parse(req.body) : req.body; // Vercel pre-parses
+  const chunks = [];
+  let size = 0;
+  for await (const c of req) {
+    size += c.length;
+    if (size > 64 * 1024) throw new Error('Body too large');
+    chunks.push(c);
+  }
+  return JSON.parse(Buffer.concat(chunks).toString() || '{}');
+}
+
+function parseExtra(str) {
+  const out = {};
+  if (!str) return out;
+  for (const [k, v] of new URLSearchParams(str)) out[k] = v;
+  if (out.skip) out.skip = Math.max(0, parseInt(out.skip, 10) || 0);
+  return out;
+}
+
+const MAX_PAGES = 20; // never walk deeper than 1000 source items
+
+function toMeta(it, id) {
+  return {
+    id,
+    type: it.type,
+    name: it.name,
+    poster: it.poster,
+    posterShape: 'poster',
+    background: it.background,
+    description: it.description,
+    genres: it.genres,
+    releaseInfo: it.releaseInfo || undefined,
+    imdbRating: rating10(it.rating),
+  };
+}
+
+// Stremio asks for the next page with skip = number of items it already has.
+// Seasons often share one IMDb ID and some titles have no usable ID, so the
+// output is shorter than the source. Walk source pages from the start (they
+// are cached), dedupe across pages, then slice, so skip always lines up.
+async function collect(def, extra, cfg) {
+  const skip = extra.skip || 0;
+  const want = skip + PAGE_SIZE;
+  const out = [];
+  const seen = new Set();
+  for (let page = 0; page < MAX_PAGES && out.length < want; page++) {
+    const { items, done } = await PROVIDERS[def.provider](def.key, extra, cfg, page);
+    const ids = await mapLimit(items, 8, (it) => resolveId(it.ids, cfg.idMode));
+    items.forEach((it, i) => {
+      const id = ids[i];
+      if (!id || seen.has(id)) return;
+      seen.add(id);
+      out.push(toMeta(it, id));
+    });
+    if (done || !items.length) break;
+  }
+  return out.slice(skip, want);
+}
+
+async function handleCatalog(res, cfg, type, id, extraStr) {
+  const def = activeCatalogs(cfg).find((c) => c.id === id && c.type === type);
+  if (!def) return send(res, 200, { metas: [] }, { 'Cache-Control': 'public, max-age=300' });
+  const extra = parseExtra(extraStr);
+  try {
+    const metas = await collect(def, extra, cfg);
+    const personal = USER_LIST_KEYS.has(def.key);
+    const cache = personal
+      ? 'public, max-age=120, s-maxage=300'
+      : 'public, max-age=900, s-maxage=1800, stale-while-revalidate=43200';
+    return send(res, 200, { metas, cacheMaxAge: personal ? 300 : 1800 }, { 'Cache-Control': cache });
+  } catch (err) {
+    console.error(`[${id}]`, err.message);
+    return send(res, 200, { metas: [] }, { 'Cache-Control': 'public, max-age=60' });
+  }
+}
+
+export async function handle(req, res) {
+  try {
+    const url = new URL(req.url, 'http://x');
+    const path = url.pathname.replace(/\/+$/, '') || '/';
+
+    if (req.method === 'OPTIONS') return send(res, 204, '');
+    if (path === '/') return send(res, 302, '', { Location: '/configure' });
+    if (path === '/health') return send(res, 200, { ok: true });
+    if (path === '/logo.svg') return send(res, 200, LOGO_SVG, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'public, max-age=86400' });
+
+    // Configure page helpers
+    if (path === '/api/encode' && req.method === 'POST') {
+      const cfg = normalizeConfig(await readBody(req));
+      return send(res, 200, { config: encodeConfig(cfg) }, { 'Cache-Control': 'no-store' });
+    }
+    if (path === '/api/simkl/pin') {
+      const clientId = url.searchParams.get('client_id');
+      if (!clientId) return send(res, 400, { error: 'client_id required' });
+      try {
+        return send(res, 200, await simklPinStart(clientId), { 'Cache-Control': 'no-store' });
+      } catch (err) {
+        return send(res, 502, { error: err.status === 412 ? 'Simkl rejected this Client ID' : err.message });
+      }
+    }
+    const pin = path.match(/^\/api\/simkl\/pin\/([A-Za-z0-9]+)$/);
+    if (pin) {
+      const clientId = url.searchParams.get('client_id');
+      if (!clientId) return send(res, 400, { error: 'client_id required' });
+      try {
+        return send(res, 200, await simklPinCheck(clientId, pin[1]), { 'Cache-Control': 'no-store' });
+      } catch (err) {
+        return send(res, 502, { error: err.message });
+      }
+    }
+
+    // Addon routes, with or without a config segment in front.
+    const m = path.match(/^(?:\/([^/]+))?\/(configure|manifest\.json|catalog\/([^/]+)\/([^/]+?)(?:\/([^/]+?))?\.json)$/);
+    if (!m) return send(res, 404, { error: 'Not found' });
+    const [, cfgSeg, route, type, id, extra] = m;
+
+    let cfg;
+    try {
+      cfg = decodeConfig(cfgSeg);
+    } catch {
+      if (route === 'configure') cfg = normalizeConfig({});
+      else return send(res, 400, { error: 'Invalid config in URL. Open /configure and reinstall.' });
+    }
+
+    if (route === 'configure') {
+      const html = renderConfigure({ catalogs: CATALOGS, cfg: cfgSeg ? cfg : DEFAULT_CONFIG, encrypted: !!process.env.CONFIG_SECRET });
+      return send(res, 200, html, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+    }
+    if (route === 'manifest.json') {
+      return send(res, 200, buildManifest(cfg, baseUrl(req)), { 'Cache-Control': 'public, max-age=3600' });
+    }
+    return handleCatalog(res, cfg, decodeURIComponent(type), decodeURIComponent(id), extra);
+  } catch (err) {
+    console.error(err);
+    return send(res, 500, { error: 'Internal error' });
+  }
+}

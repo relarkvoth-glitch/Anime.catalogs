@@ -1,0 +1,168 @@
+// AniList GraphQL. Public data needs no key. An access token (optional)
+// unlocks private lists and the logged-in user's lists without a username.
+import { fetchJson, memo, stripHtml, currentSeason, nextSeason, PAGE_SIZE } from '../util.js';
+
+const ENDPOINT = 'https://graphql.anilist.co';
+
+export const ANILIST_GENRES = [
+  'Action', 'Adventure', 'Comedy', 'Drama', 'Ecchi', 'Fantasy', 'Horror', 'Mahou Shoujo',
+  'Mecha', 'Music', 'Mystery', 'Psychological', 'Romance', 'Sci-Fi', 'Slice of Life',
+  'Sports', 'Supernatural', 'Thriller',
+];
+
+const SERIES_FORMATS = ['TV', 'TV_SHORT', 'ONA', 'OVA', 'SPECIAL'];
+const MOVIE_FORMATS = ['MOVIE'];
+
+const FIELDS = `
+  id idMal format status episodes seasonYear startDate { year }
+  title { romaji english }
+  coverImage { extraLarge large }
+  bannerImage description(asHtml: false) genres averageScore isAdult
+`;
+
+const PAGE_QUERY = `
+query ($page: Int, $perPage: Int, $sort: [MediaSort], $season: MediaSeason, $seasonYear: Int,
+       $status: MediaStatus, $formats: [MediaFormat], $genre: String, $search: String,
+       $isAdult: Boolean, $ids: [Int]) {
+  Page(page: $page, perPage: $perPage) {
+    pageInfo { hasNextPage }
+    media(type: ANIME, sort: $sort, season: $season, seasonYear: $seasonYear, status: $status,
+          format_in: $formats, genre: $genre, search: $search, isAdult: $isAdult, id_in: $ids) {
+      ${FIELDS}
+    }
+  }
+}`;
+
+const LIST_QUERY = `
+query ($user: String, $userId: Int, $status: MediaListStatus) {
+  MediaListCollection(userName: $user, userId: $userId, type: ANIME, status: $status,
+                      sort: UPDATED_TIME_DESC) {
+    lists { entries { media { ${FIELDS} } } }
+  }
+}`;
+
+async function gql(query, variables, token) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const json = await fetchJson(ENDPOINT, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ query, variables }),
+  });
+  if (json.errors?.length) throw new Error(`AniList: ${json.errors[0].message}`);
+  return json.data;
+}
+
+function fetchPage(vars, page, token) {
+  const key = `al:page:${JSON.stringify(vars)}:${page}:${token ? 't' : ''}`;
+  return memo(key, 30 * 60e3, async () => {
+    const data = await gql(PAGE_QUERY, { ...vars, page, perPage: PAGE_SIZE }, token);
+    return data.Page.media;
+  });
+}
+
+export function toItem(m, cfg) {
+  const english = m.title?.english;
+  const romaji = m.title?.romaji;
+  return {
+    ids: { anilist: m.id, mal: m.idMal },
+    type: m.format === 'MOVIE' ? 'movie' : 'series',
+    name: cfg.titleLang === 'romaji' ? romaji || english : english || romaji,
+    poster: m.coverImage?.extraLarge || m.coverImage?.large,
+    background: m.bannerImage || undefined,
+    description: stripHtml(m.description),
+    genres: m.genres,
+    releaseInfo: String(m.seasonYear || m.startDate?.year || ''),
+    rating: m.averageScore ? m.averageScore / 10 : undefined,
+  };
+}
+
+async function viewerId(token) {
+  return memo(`al:viewer:${token}`, 3600e3, async () => {
+    const data = await gql('query { Viewer { id } }', {}, token);
+    return data.Viewer.id;
+  });
+}
+
+async function userList(status, cfg, page) {
+  const token = cfg.anilistToken;
+  const vars = { status };
+  if (cfg.anilistUser) vars.user = cfg.anilistUser;
+  else if (token) vars.userId = await viewerId(token);
+  else return { items: [], done: true };
+  const key = `al:list:${JSON.stringify(vars)}:${token ? token.slice(-8) : ''}`;
+  const media = await memo(key, 5 * 60e3, async () => {
+    const data = await gql(LIST_QUERY, vars, token);
+    return (data.MediaListCollection?.lists || []).flatMap((l) => l.entries.map((e) => e.media));
+  });
+  const items = media.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
+  return { items, done: (page + 1) * PAGE_SIZE >= media.length };
+}
+
+// Returns one source page: { items, done }. `page` starts at 0.
+export async function anilistCatalog(key, { genre, search }, cfg, page = 0) {
+  const token = cfg.anilistToken;
+  const base = cfg.showAdult ? {} : { isAdult: false };
+  if (genre) base.genre = genre;
+  let media;
+  let done;
+  const window = async (vars) => {
+    const res = await fetchPage(vars, page + 1, token);
+    done = res.length < PAGE_SIZE;
+    return res;
+  };
+  switch (key) {
+    case 'trending':
+      media = await window({ ...base, sort: ['TRENDING_DESC', 'POPULARITY_DESC'], formats: SERIES_FORMATS });
+      break;
+    case 'season': {
+      const s = currentSeason();
+      media = await window({ ...base, sort: ['POPULARITY_DESC'], season: s.season, seasonYear: s.year, formats: SERIES_FORMATS });
+      break;
+    }
+    case 'upcoming': {
+      const s = nextSeason();
+      media = await window({ ...base, sort: ['POPULARITY_DESC'], season: s.season, seasonYear: s.year, formats: SERIES_FORMATS });
+      break;
+    }
+    case 'popular':
+      media = await window({ ...base, sort: ['POPULARITY_DESC'], formats: SERIES_FORMATS });
+      break;
+    case 'top':
+      media = await window({ ...base, sort: ['SCORE_DESC'], formats: SERIES_FORMATS });
+      break;
+    case 'movies':
+      media = await window({ ...base, sort: ['POPULARITY_DESC'], formats: MOVIE_FORMATS });
+      break;
+    case 'search_series':
+    case 'search_movie':
+      if (!search) return { items: [], done: true };
+      media = await window({
+        ...base,
+        search,
+        sort: ['SEARCH_MATCH'],
+        formats: key === 'search_movie' ? MOVIE_FORMATS : SERIES_FORMATS,
+      });
+      break;
+    case 'watching':
+    case 'planning': {
+      const res = await userList(key === 'watching' ? 'CURRENT' : 'PLANNING', cfg, page);
+      return { items: res.items.map((m) => toItem(m, cfg)), done: res.done };
+    }
+    default:
+      return { items: [], done: true };
+  }
+  return { items: media.map((m) => toItem(m, cfg)), done };
+}
+
+// Batch metadata lookup by AniList IDs (used to enrich TVDB results).
+export async function anilistByIds(ids, cfg) {
+  const unique = [...new Set(ids.filter(Boolean))];
+  if (!unique.length) return new Map();
+  const key = `al:ids:${unique.join(',')}`;
+  const media = await memo(key, 6 * 3600e3, async () => {
+    const data = await gql(PAGE_QUERY, { ids: unique, page: 1, perPage: 50 }, cfg.anilistToken);
+    return data.Page.media;
+  });
+  return new Map(media.map((m) => [m.id, m]));
+}
