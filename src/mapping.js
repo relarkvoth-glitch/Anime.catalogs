@@ -22,6 +22,8 @@ export function loadMapping() {
     const mal = new Map();
     const simkl = new Map();
     const tvdb = new Map();
+    const byImdb = new Map(); // imdb -> [anilist ids]
+    const byKitsu = new Map();
     for (const e of list) {
       const entry = {
         anilist: e.anilist_id,
@@ -33,6 +35,11 @@ export function loadMapping() {
         type: e.type,
       };
       if (entry.anilist) anilist.set(entry.anilist, entry);
+      if (entry.imdb && entry.anilist) {
+        if (!byImdb.has(entry.imdb)) byImdb.set(entry.imdb, []);
+        byImdb.get(entry.imdb).push(entry.anilist);
+      }
+      if (entry.kitsu) byKitsu.set(entry.kitsu, entry);
       if (entry.mal) mal.set(entry.mal, entry);
       if (e.simkl_id) simkl.set(e.simkl_id, entry);
       if (entry.tvdb) {
@@ -42,7 +49,7 @@ export function loadMapping() {
         if (!cur || score(entry) > score(cur)) tvdb.set(entry.tvdb, entry);
       }
     }
-    return { anilist, mal, simkl, tvdb, size: list.length };
+    return { anilist, mal, simkl, tvdb, byImdb, byKitsu, size: list.length };
   });
 }
 

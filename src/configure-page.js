@@ -168,6 +168,15 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {} }) {
     </section>
 
     <section class="card">
+      <h3>TorBox <span class="opt-tag">optional</span></h3>
+      <p class="hint">Plays what is already in your TorBox library: when you open an episode, matching files from your downloads are offered. Nothing is searched for or added. Key: <a href="https://torbox.app/settings" target="_blank" rel="noopener">torbox.app/settings</a> → API key.</p>
+      <label for="torboxKey">API key</label>
+      <input type="password" id="torboxKey" autocomplete="off">
+      <label style="display:flex;gap:8px;align-items:center;color:var(--text);margin-top:12px"><input type="checkbox" id="torboxStreams"> Offer my TorBox files when I open an episode</label>
+      <div class="check" id="check-torbox"></div>
+    </section>
+
+    <section class="card">
       <h3>Import from another addon</h3>
       <p class="hint">Paste the manifest link of another catalog addon, for example your Xperience addon, then tap Load. Its anime catalogs are ticked for you.</p>
       <label for="extUrl">Addon link (ends in /manifest.json)</label>
@@ -230,8 +239,8 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {} }) {
   const CFG = JSON.parse(document.getElementById('configData').textContent);
   const SERVER = JSON.parse(document.getElementById('serverData').textContent);
   const FIELD_LABEL = { malClientId: 'MAL Client ID', malUser: 'MAL username', anilistUser: 'AniList username',
-    anilistToken: 'AniList token', simklClientId: 'Simkl app ID', simklToken: 'Simkl connection', simklRefresh: 'Simkl connection', tvdbKey: 'TVDB key', extUrl: 'addon link' };
-  const FIELDS = ['anilistUser', 'anilistToken', 'malClientId', 'malUser', 'simklClientId', 'simklToken', 'simklRefresh', 'tvdbKey', 'tvdbPin', 'extUrl'];
+    anilistToken: 'AniList token', simklClientId: 'Simkl app ID', simklToken: 'Simkl connection', simklRefresh: 'Simkl connection', tvdbKey: 'TVDB key', torboxKey: 'TorBox key', extUrl: 'addon link' };
+  const FIELDS = ['anilistUser', 'anilistToken', 'malClientId', 'malUser', 'simklClientId', 'simklToken', 'simklRefresh', 'tvdbKey', 'tvdbPin', 'torboxKey', 'extUrl'];
   const $ = (id) => document.getElementById(id);
 
   // Order: enabled catalogs in saved order first, then the rest.
@@ -245,6 +254,7 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {} }) {
   $('showAdult').checked = !!CFG.showAdult;
   $('provideMeta').checked = CFG.provideMeta !== false;
   $('extTiles').checked = CFG.extTiles !== false;
+  $('torboxStreams').checked = CFG.torboxStreams !== false;
 
   const val = (f) => $(f).value.trim();
   const has = (f) => !!val(f) || !!SERVER[f];
@@ -288,6 +298,7 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {} }) {
       showAdult: $('showAdult').checked,
       provideMeta: $('provideMeta').checked,
       extTiles: $('extTiles').checked,
+      torboxStreams: $('torboxStreams').checked,
     };
     for (const f of FIELDS) if (val(f)) cfg[f] = val(f);
     return cfg;
@@ -318,6 +329,7 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {} }) {
     mal: ['malUser', 'malClientId'],
     simkl: ['simklToken', 'simklRefresh', 'simklClientId'],
     tvdb: ['tvdbKey', 'tvdbPin'],
+    torbox: ['torboxKey'],
     byw: ['anilistUser', 'anilistToken', 'malUser', 'simklToken', 'simklRefresh', 'simklClientId'],
   };
   function showCheck(id, state, message) {
@@ -374,7 +386,7 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {} }) {
     $('simklPin').hidden = true;
     refreshSimklButtons(); renderCats(); update(); runCheck('simkl'); runCheck('byw');
   };
-  document.querySelectorAll('input[name=idMode], input[name=titleLang], #showAdult, #provideMeta, #extTiles').forEach((el) => el.addEventListener('change', update));
+  document.querySelectorAll('input[name=idMode], input[name=titleLang], #showAdult, #provideMeta, #extTiles, #torboxStreams').forEach((el) => el.addEventListener('change', update));
 
   $('copyUrl').onclick = async () => {
     if (!manifestUrl) return;

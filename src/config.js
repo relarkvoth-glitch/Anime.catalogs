@@ -17,6 +17,7 @@ const MAL_USER = [['malUser']];
 const ANILIST_USER = [['anilistUser'], ['anilistToken']];
 const SIMKL_USER = [['simklToken', 'simklClientId'], ['simklRefresh', 'simklClientId']];
 const TVDB = [['tvdbKey']];
+const TORBOX = [['torboxKey']];
 const ANY_HISTORY = [['anilistUser'], ['anilistToken'], ['malUser'], ['simklToken', 'simklClientId'], ['simklRefresh', 'simklClientId']];
 
 // Keys set once on the server (Vercel environment variables). They are used
@@ -91,6 +92,8 @@ export const CATALOGS = [
   { id: 'tvdb.top', provider: 'tvdb', key: 'top', type: 'series', name: 'TVDB Top Anime', extra: [skip], on: true, needs: TVDB },
   { id: 'tvdb.airing', provider: 'tvdb', key: 'airing', type: 'series', name: 'TVDB Continuing Anime', extra: [skip], on: false, needs: TVDB },
 
+  { id: 'torbox.library', provider: 'torbox', key: 'library', type: 'series', name: 'In my TorBox', extra: [], on: true, needs: TORBOX },
+
   { id: 'search.series', provider: 'anilist', key: 'search_series', type: 'series', name: 'Anime Search', extra: [search, skip], on: true },
   { id: 'search.movie', provider: 'anilist', key: 'search_movie', type: 'movie', name: 'Anime Search', extra: [search, skip], on: true },
 ];
@@ -103,7 +106,7 @@ export const DEFAULT_CONFIG = {
   provideMeta: true,
 };
 
-const SECRET_FIELDS = ['anilistUser', 'anilistToken', 'malClientId', 'malUser', 'simklClientId', 'simklToken', 'simklRefresh', 'tvdbKey', 'tvdbPin'];
+const SECRET_FIELDS = ['anilistUser', 'anilistToken', 'malClientId', 'malUser', 'simklClientId', 'simklToken', 'simklRefresh', 'tvdbKey', 'tvdbPin', 'torboxKey'];
 
 export function normalizeConfig(raw = {}) {
   const cfg = { ...DEFAULT_CONFIG };
@@ -120,6 +123,7 @@ export function normalizeConfig(raw = {}) {
   cfg.showAdult = raw.showAdult === true;
   cfg.provideMeta = raw.provideMeta !== false;
   cfg.extTiles = raw.extTiles !== false;
+  cfg.torboxStreams = raw.torboxStreams !== false;
   for (const f of SECRET_FIELDS) {
     if (typeof raw[f] === 'string' && raw[f].trim()) cfg[f] = raw[f].trim().slice(0, 2000);
   }
@@ -193,9 +197,12 @@ export async function buildManifest(cfg, baseUrl) {
       'plus catalogs imported from another addon if you add one. ' +
       'Items use IMDb or Kitsu IDs so your usual stream addons work.',
     logo: `${baseUrl}/logo.svg`,
-    resources: cfg.provideMeta
-      ? ['catalog', { name: 'meta', types, idPrefixes: META_ID_PREFIXES }]
-      : ['catalog'],
+    resources: [
+      'catalog',
+      ...(cfg.provideMeta ? [{ name: 'meta', types, idPrefixes: META_ID_PREFIXES }] : []),
+      // Playback of files already in your TorBox library.
+      ...(cfg.torboxKey && cfg.torboxStreams ? [{ name: 'stream', types: ['series', 'movie'], idPrefixes: ['tt', 'kitsu:'] }] : []),
+    ],
     types,
     catalogs,
     behaviorHints: { configurable: true, configurationRequired: false },

@@ -4,13 +4,14 @@ import { malCatalog, verifyMal } from './providers/mal.js';
 import { simklCatalog, simklPinStart, simklPinCheck, verifySimkl } from './providers/simkl.js';
 import { tvdbCatalog, verifyTvdb } from './providers/tvdb.js';
 
-const VERIFY = { anilist: verifyAnilist, mal: verifyMal, simkl: verifySimkl, tvdb: verifyTvdb };
+const VERIFY = { anilist: verifyAnilist, mal: verifyMal, simkl: verifySimkl, tvdb: verifyTvdb, torbox: (cfg) => verifyTorbox(cfg) };
 import { resolveId } from './mapping.js';
 import { mapLimit, rating10, PAGE_SIZE } from './util.js';
 import { getMeta } from './providers/meta.js';
 import { bywCatalog, bywStatus } from './providers/byw.js';
 import { nativeFor, nativeExtra } from './providers/fallback.js';
 import { tmdbCatalog } from './providers/tmdb.js';
+import { torboxCatalog, torboxStreams, playbackLink, verifyTorbox } from './providers/torbox.js';
 import { backupCatalog, backupSources, saveBackup } from './backup.js';
 import { deviceStart, devicePoll } from './simkl-auth.js';
 import { renderConfigure } from './configure-page.js';
@@ -24,6 +25,7 @@ const PROVIDERS = {
   tvdb: tvdbCatalog,
   byw: (key, extra, cfg, page) => bywCatalog(Number(key), cfg, page),
   tmdb: tmdbCatalog,
+  torbox: torboxCatalog,
 };
 const USER_LIST_KEYS = new Set(['watching', 'planning', 'plan_to_watch', 'plantowatch']);
 
@@ -166,7 +168,7 @@ async function handleCatalog(res, rawCfg, type, id, extraStr) {
   const extra = parseExtra(extraStr);
   try {
     const metas = await collect(def, extra, cfg);
-    const personal = USER_LIST_KEYS.has(def.key) || def.provider === 'byw';
+    const personal = USER_LIST_KEYS.has(def.key) || def.provider === 'byw' || def.provider === 'torbox';
     const cache = personal
       ? 'public, max-age=120, s-maxage=300'
       : 'public, max-age=900, s-maxage=1800, stale-while-revalidate=43200';
@@ -273,6 +275,39 @@ export async function handle(req, res) {
     }
 
     // Addon routes, with or without a config segment in front.
+    // TorBox: streams for files already in the library, and the play redirect.
+    const streamRoute = path.match(/^\/([^/]+)\/stream\/([^/]+)\/([^/]+?)\.json$/);
+    if (streamRoute) {
+      const [, seg, sType, sId] = streamRoute;
+      let sCfg;
+      try {
+        sCfg = decodeConfig(seg);
+      } catch {
+        return send(res, 200, { streams: [] });
+      }
+      try {
+        const streams = await torboxStreams(decodeURIComponent(sType), decodeURIComponent(sId), sCfg, `${baseUrl(req)}/${seg}`);
+        return send(res, 200, { streams }, { 'Cache-Control': 'private, max-age=60' });
+      } catch (err) {
+        console.error('[torbox streams]', err.message);
+        return send(res, 200, { streams: [] }, { 'Cache-Control': 'no-store' });
+      }
+    }
+    const playRoute = path.match(/^\/([^/]+)\/torbox\/play\/(torrent|usenet|webdl)\/(\d+)\/(\d+)$/);
+    if (playRoute) {
+      const [, seg, kind, itemId, fileId] = playRoute;
+      try {
+        const pCfg = decodeConfig(seg);
+        if (!pCfg.torboxKey) return send(res, 404, { error: 'TorBox not connected' });
+        const ip = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || undefined;
+        const link = await playbackLink(pCfg, kind, itemId, fileId, ip);
+        return send(res, 302, '', { Location: link, 'Cache-Control': 'no-store' });
+      } catch (err) {
+        console.error('[torbox play]', err.message);
+        return send(res, 502, { error: 'TorBox could not provide this file right now' });
+      }
+    }
+
     const metaRoute = path.match(/^(?:\/([^/]+))?\/meta\/([^/]+)\/([^/]+?)\.json$/);
     if (metaRoute) {
       const [, seg, mType, mId] = metaRoute;
