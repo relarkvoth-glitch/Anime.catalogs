@@ -148,7 +148,9 @@ export async function wetrakrCatalog(key, extra, cfg, page = 0) {
   if (['popular', 'toprated', 'mostwatched', 'popular_movies'].includes(key)) {
     const route = { popular: 'popular', toprated: 'toprated', mostwatched: 'watched', popular_movies: 'popular' }[key];
     const type = key === 'popular_movies' ? 'movie' : 'show';
-    entries = await memo(`wt:pub:${key}:${page}`, 3 * 3600e3, () => pub(`/discover/${route}?filter_type=${type}&${ANIME}&${p}`));
+    // Popular shows: last two years only, otherwise decades-long kids' series fill the top.
+    const since = key === 'popular' ? `&release_from=${new Date().getFullYear() - 2}-01-01` : '';
+    entries = await memo(`wt:pub:${key}:${page}`, 3 * 3600e3, () => pub(`/discover/${route}?filter_type=${type}&${ANIME}${since}&${p}`));
   } else if (LISTS[key]) {
     if (!cfg.wetrakrConn) return { items: [], done: true };
     const [status, target, sort] = LISTS[key];
