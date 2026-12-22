@@ -287,7 +287,7 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {} }) {
   $('torboxStreams').checked = CFG.torboxStreams !== false;
   $('mdblistAnimeOnly').checked = CFG.mdblistAnimeOnly !== false;
 
-  const val = (f) => $(f).value.trim();
+  const val = (f) => ($(f) ? $(f).value.trim() : '');
   const has = (f) => !!val(f) || !!SERVER[f];
   const meets = (c) => !c.needs || c.needs.some((alt) => alt.every(has));
   const needText = (c) => 'needs ' + c.needs.map((alt) => alt.map((f) => FIELD_LABEL[f] || f).join(' + ')).join(' or ');
