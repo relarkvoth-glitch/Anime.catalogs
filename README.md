@@ -15,7 +15,10 @@ It runs on Vercel's free plan, so you do not need a server of your own.
 | Simkl | Trending Today, This Week, This Month (with genre filter), Trending Movies | Nothing |
 | Simkl | Your Watching and Plan to Watch lists | Tap Connect Simkl |
 | TVDB | Top Anime, Continuing Anime | An API key (TVDB has no account to link) |
-| Because you watched | Three rows of recommendations based on your last watched titles | A linked account: Simkl (which Nuvio syncs your history to), AniList or MAL |
+| Because you watched | Three rows of recommendations based on your last watched titles | A linked account: Simkl (which Nuvio syncs your history to), WeTrakr, AniList or MAL |
+| WeTrakr | Popular, Top Rated and Most Watched anime (Japanese animation), Popular Anime Movies | Nothing (needs the WeTrakr app keys on the server) |
+| WeTrakr | Your Watching, Plan to Watch, Recently Watched and On Hold lists, anime only | Tap Connect WeTrakr |
+| MDBList | Your watchlist, your lists and any public list you paste, with an anime-only switch | Your MDBList API key |
 | TorBox | "In my TorBox" row, and playback of files already in your TorBox library when you open an episode (nothing is searched for or added) | Your TorBox API key |
 | Another addon | Any catalogs of another addon, for example an Xperience addon | Its manifest link |
 
@@ -57,6 +60,7 @@ No key is required. Keys you add in the Vercel project (Settings, Environment Va
 - `MAL_CLIENT_ID`: use MyAnimeList's official API instead of its public pages ([myanimelist.net/apiconfig](https://myanimelist.net/apiconfig), App Type "other").
 - `TVDB_API_KEY` and `TVDB_PIN`: turn on the TVDB catalogs ([thetvdb.com/api-information](https://thetvdb.com/api-information)).
 
+- `WETRAKR_CLIENT_ID` and `WETRAKR_CLIENT_SECRET`: turn on the WeTrakr catalogs and "Connect WeTrakr". Create an app at wetrakr.com, Settings, API. Sign-in uses WeTrakr's device flow. Refresh tokens change on every renewal, so the tokens live in the Blob store and the addon link only holds a random connection id. WeTrakr allows 1,000 requests per user per day on the free plan.
 - `TMDB_API_KEY`: live streaming-service catalogs as stand-ins for imported ones (themoviedb.org, Settings, API). `TMDB_REGION` sets the country (default `US`).
 - `BACKUP_ADDON_URLS`: manifest links of imported addons to back up daily, separated by spaces. Needs a Blob store connected to the project (`vercel blob create-store <name> --access private`) and `CRON_SECRET`.
 

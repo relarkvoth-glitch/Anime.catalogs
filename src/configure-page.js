@@ -168,15 +168,15 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {} }) {
     </section>
 
     <section class="card">
-      <h3>Trakt</h3>
-      <p class="hint" id="traktHint">Trending and popular anime work without an account. Connect to add your watchlist, recently watched and recommendations (anime only).</p>
+      <h3>WeTrakr</h3>
+      <p class="hint" id="traktHint">Popular and top rated anime work without an account. Connect to add your Watching, Plan to Watch, Recently Watched and On Hold lists (anime only).</p>
       <div class="row">
-        <button type="button" class="primary" id="traktLogin">Connect Trakt</button>
+        <button type="button" class="primary" id="traktLogin">Connect WeTrakr</button>
         <button type="button" id="traktLogout" hidden>Disconnect</button>
       </div>
-      <input type="hidden" id="traktConn">
+      <input type="hidden" id="wetrakrConn">
       <div class="pin" id="traktPin" hidden></div>
-      <div class="check" id="check-trakt"></div>
+      <div class="check" id="check-wetrakr"></div>
     </section>
 
     <section class="card">
@@ -269,8 +269,8 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {} }) {
   const CFG = JSON.parse(document.getElementById('configData').textContent);
   const SERVER = JSON.parse(document.getElementById('serverData').textContent);
   const FIELD_LABEL = { malClientId: 'MAL Client ID', malUser: 'MAL username', anilistUser: 'AniList username',
-    anilistToken: 'AniList token', simklClientId: 'Simkl app ID', simklToken: 'Simkl connection', simklRefresh: 'Simkl connection', tvdbKey: 'TVDB key', torboxKey: 'TorBox key', traktConn: 'Trakt connection', traktServer: 'Trakt set up on the server', mdblistKey: 'MDBList key', extUrl: 'addon link' };
-  const FIELDS = ['anilistUser', 'anilistToken', 'malClientId', 'malUser', 'simklClientId', 'simklToken', 'simklRefresh', 'tvdbKey', 'tvdbPin', 'torboxKey', 'traktConn', 'mdblistKey', 'extUrl'];
+    anilistToken: 'AniList token', simklClientId: 'Simkl app ID', simklToken: 'Simkl connection', simklRefresh: 'Simkl connection', tvdbKey: 'TVDB key', torboxKey: 'TorBox key', wetrakrConn: 'WeTrakr connection', wetrakrServer: 'WeTrakr set up on the server', mdblistKey: 'MDBList key', extUrl: 'addon link' };
+  const FIELDS = ['anilistUser', 'anilistToken', 'malClientId', 'malUser', 'simklClientId', 'simklToken', 'simklRefresh', 'tvdbKey', 'tvdbPin', 'torboxKey', 'wetrakrConn', 'mdblistKey', 'extUrl'];
   const $ = (id) => document.getElementById(id);
 
   // Order: enabled catalogs in saved order first, then the rest.
@@ -363,9 +363,9 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {} }) {
     simkl: ['simklToken', 'simklRefresh', 'simklClientId'],
     tvdb: ['tvdbKey', 'tvdbPin'],
     torbox: ['torboxKey'],
-    trakt: ['traktConn'],
+    wetrakr: ['wetrakrConn'],
     mdblist: ['mdblistKey'],
-    byw: ['anilistUser', 'anilistToken', 'malUser', 'simklToken', 'simklRefresh', 'simklClientId', 'traktConn'],
+    byw: ['anilistUser', 'anilistToken', 'malUser', 'simklToken', 'simklRefresh', 'simklClientId', 'wetrakrConn'],
   };
   function showCheck(id, state, message) {
     const el = $(id);
@@ -527,20 +527,20 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {} }) {
     }
   }
 
-  // ---- Trakt ----------------------------------------------------------------
+  // ---- WeTrakr ----------------------------------------------------------------
   function refreshTraktButtons() {
-    const connected = !!val('traktConn');
-    $('traktLogin').textContent = connected ? 'Reconnect Trakt' : 'Connect Trakt';
+    const connected = !!val('wetrakrConn');
+    $('traktLogin').textContent = connected ? 'Reconnect WeTrakr' : 'Connect WeTrakr';
     $('traktLogout').hidden = !connected;
-    if (!SERVER.traktServer) {
+    if (!SERVER.wetrakrServer) {
       $('traktLogin').disabled = true;
-      $('traktHint').textContent = 'Trakt is not set up on this server yet.';
+      $('traktHint').textContent = 'WeTrakr is not set up on this server yet.';
     }
   }
   $('traktLogout').onclick = () => {
-    $('traktConn').value = '';
+    $('wetrakrConn').value = '';
     $('traktPin').hidden = true;
-    refreshTraktButtons(); renderCats(); update(); runCheck('trakt'); runCheck('byw');
+    refreshTraktButtons(); renderCats(); update(); runCheck('wetrakr'); runCheck('byw');
   };
   let traktTimer;
   $('traktLogin').onclick = async () => {
@@ -549,42 +549,42 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {} }) {
     clearTimeout(traktTimer);
     box.textContent = 'Getting a code…';
     try {
-      const r = await fetch('/api/trakt/device', { method: 'POST' });
+      const r = await fetch('/api/wetrakr/device', { method: 'POST' });
       const d = await r.json();
       if (!r.ok) throw new Error(d.error || r.status);
       box.innerHTML = '<a class="btn primary" target="_blank" rel="noopener" style="margin:6px 0"></a>' +
-        '<div>Open the page, sign in to Trakt if asked, enter this code and tap Yes. Then come back here; this page notices by itself.</div>' +
+        '<div>Open the page, sign in to WeTrakr if asked, enter this code and approve. Then come back here; this page notices by itself.</div>' +
         '<div style="margin-top:6px">Code: <code></code></div>';
       const a = box.querySelector('a');
-      a.href = d.verification_url || 'https://trakt.tv/activate';
-      a.textContent = 'Open trakt.tv/activate';
+      a.href = d.verification_url || 'https://wetrakr.com/activate';
+      a.textContent = 'Open wetrakr.com/activate';
       box.querySelector('code').textContent = d.user_code;
       let every = Math.max(5, d.interval || 5) * 1000;
       const deadline = Date.now() + Math.min(d.expires_in || 600, 600) * 1000;
       const poll = async () => {
         if (Date.now() > deadline) { box.textContent = 'The code expired. Tap Connect again.'; return; }
         try {
-          const pr = await fetch('/api/trakt/device/poll', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ handle: d.handle }) });
+          const pr = await fetch('/api/wetrakr/device/poll', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ handle: d.handle }) });
           const p = await pr.json();
           if (p.state === 'ok' && p.conn) {
-            $('traktConn').value = p.conn;
+            $('wetrakrConn').value = p.conn;
             box.hidden = true;
-            refreshTraktButtons(); renderCats(); update(); runCheck('trakt'); runCheck('byw');
+            refreshTraktButtons(); renderCats(); update(); runCheck('wetrakr'); runCheck('byw');
             return;
           }
           if (p.state === 'expired') { box.textContent = 'The code expired. Tap Connect again.'; return; }
-          if (p.state === 'denied') { box.textContent = 'Access was refused on Trakt.'; return; }
+          if (p.state === 'denied') { box.textContent = 'Access was refused on WeTrakr.'; return; }
           if (p.state === 'slow_down') every += 5000;
           if (!pr.ok) throw new Error(p.error || pr.status);
         } catch (e) {
-          box.textContent = 'Trakt login failed: ' + e.message;
+          box.textContent = 'WeTrakr login failed: ' + e.message;
           return;
         }
         traktTimer = setTimeout(poll, every);
       };
       traktTimer = setTimeout(poll, every);
     } catch (e) {
-      box.textContent = 'Trakt login failed: ' + e.message;
+      box.textContent = 'WeTrakr login failed: ' + e.message;
     }
   };
 

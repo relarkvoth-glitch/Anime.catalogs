@@ -1,5 +1,5 @@
 // Posters, titles and descriptions for items that only come with IMDb/TMDB ids
-// (Trakt, MDBList). Anime are filled from AniList through the id mapping;
+// (WeTrakr, MDBList). Anime are filled from AniList through the id mapping;
 // anything else from TMDB (server key), falling back to the source's own data.
 import { fetchJson, memo, mapLimit } from './util.js';
 import { loadMapping } from './mapping.js';

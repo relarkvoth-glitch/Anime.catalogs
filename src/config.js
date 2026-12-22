@@ -18,10 +18,10 @@ const ANILIST_USER = [['anilistUser'], ['anilistToken']];
 const SIMKL_USER = [['simklToken', 'simklClientId'], ['simklRefresh', 'simklClientId']];
 const TVDB = [['tvdbKey']];
 const TORBOX = [['torboxKey']];
-const TRAKT_PUBLIC = [['traktServer']];
-const TRAKT_USER = [['traktServer', 'traktConn']];
+const WT_PUBLIC = [['wetrakrServer']];
+const WT_USER = [['wetrakrServer', 'wetrakrConn']];
 const MDBLIST = [['mdblistKey']];
-const ANY_HISTORY = [['anilistUser'], ['anilistToken'], ['malUser'], ['simklToken', 'simklClientId'], ['simklRefresh', 'simklClientId'], ['traktServer', 'traktConn']];
+const ANY_HISTORY = [['anilistUser'], ['anilistToken'], ['malUser'], ['simklToken', 'simklClientId'], ['simklRefresh', 'simklClientId'], ['wetrakrServer', 'wetrakrConn']];
 
 // Keys set once on the server (Vercel environment variables). They are used
 // when the addon URL does not carry its own, and never shown on the page.
@@ -31,7 +31,7 @@ export function serverKeys() {
     simklClientId: process.env.SIMKL_CLIENT_ID || '',
     tvdbKey: process.env.TVDB_API_KEY || '',
     tvdbPin: process.env.TVDB_PIN || '',
-    traktServer: process.env.TRAKT_CLIENT_ID && process.env.TRAKT_CLIENT_SECRET ? '1' : '',
+    wetrakrServer: process.env.WETRAKR_CLIENT_ID ? '1' : '',
   };
 }
 
@@ -96,12 +96,14 @@ export const CATALOGS = [
   { id: 'tvdb.top', provider: 'tvdb', key: 'top', type: 'series', name: 'TVDB Top Anime', extra: [skip], on: true, needs: TVDB },
   { id: 'tvdb.airing', provider: 'tvdb', key: 'airing', type: 'series', name: 'TVDB Continuing Anime', extra: [skip], on: false, needs: TVDB },
 
-  { id: 'trakt.trending', provider: 'trakt', key: 'trending', type: 'series', name: 'Trakt Trending Anime', extra: [skip], on: true, needs: TRAKT_PUBLIC },
-  { id: 'trakt.popular', provider: 'trakt', key: 'popular', type: 'series', name: 'Trakt Popular Anime', extra: [skip], on: false, needs: TRAKT_PUBLIC },
-  { id: 'trakt.trending_movies', provider: 'trakt', key: 'trending_movies', type: 'movie', name: 'Trakt Trending Anime Movies', extra: [skip], on: false, needs: TRAKT_PUBLIC },
-  { id: 'trakt.watchlist', provider: 'trakt', key: 'watchlist', type: 'series', name: 'Trakt Watchlist', extra: [skip], on: true, needs: TRAKT_USER },
-  { id: 'trakt.recent', provider: 'trakt', key: 'recent', type: 'series', name: 'Trakt Recently Watched', extra: [skip], on: true, needs: TRAKT_USER },
-  { id: 'trakt.recommended', provider: 'trakt', key: 'recommended', type: 'series', name: 'Trakt Recommended for You', extra: [], on: true, needs: TRAKT_USER },
+  { id: 'wetrakr.popular', provider: 'wetrakr', key: 'popular', type: 'series', name: 'WeTrakr Popular Anime', extra: [skip], on: true, needs: WT_PUBLIC },
+  { id: 'wetrakr.toprated', provider: 'wetrakr', key: 'toprated', type: 'series', name: 'WeTrakr Top Rated Anime', extra: [skip], on: false, needs: WT_PUBLIC },
+  { id: 'wetrakr.mostwatched', provider: 'wetrakr', key: 'mostwatched', type: 'series', name: 'WeTrakr Most Watched Anime', extra: [skip], on: false, needs: WT_PUBLIC },
+  { id: 'wetrakr.popular_movies', provider: 'wetrakr', key: 'popular_movies', type: 'movie', name: 'WeTrakr Popular Anime Movies', extra: [skip], on: false, needs: WT_PUBLIC },
+  { id: 'wetrakr.watching', provider: 'wetrakr', key: 'watching', type: 'series', name: 'WeTrakr Watching', extra: [skip], on: true, needs: WT_USER },
+  { id: 'wetrakr.planning', provider: 'wetrakr', key: 'planning', type: 'series', name: 'WeTrakr Plan to Watch', extra: [skip], on: true, needs: WT_USER },
+  { id: 'wetrakr.recent', provider: 'wetrakr', key: 'recent', type: 'series', name: 'WeTrakr Recently Watched', extra: [skip], on: true, needs: WT_USER },
+  { id: 'wetrakr.hold', provider: 'wetrakr', key: 'hold', type: 'series', name: 'WeTrakr On Hold', extra: [skip], on: false, needs: WT_USER },
 
   { id: 'mdblist.watchlist', provider: 'mdblist', key: 'watchlist', type: 'series', name: 'MDBList Watchlist', extra: [skip], on: true, needs: MDBLIST },
 
@@ -119,7 +121,7 @@ export const DEFAULT_CONFIG = {
   provideMeta: true,
 };
 
-const SECRET_FIELDS = ['anilistUser', 'anilistToken', 'malClientId', 'malUser', 'simklClientId', 'simklToken', 'simklRefresh', 'tvdbKey', 'tvdbPin', 'torboxKey', 'traktConn', 'mdblistKey'];
+const SECRET_FIELDS = ['anilistUser', 'anilistToken', 'malClientId', 'malUser', 'simklClientId', 'simklToken', 'simklRefresh', 'tvdbKey', 'tvdbPin', 'torboxKey', 'wetrakrConn', 'mdblistKey'];
 
 export function normalizeConfig(raw = {}) {
   const cfg = { ...DEFAULT_CONFIG };

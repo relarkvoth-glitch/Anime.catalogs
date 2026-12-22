@@ -4,7 +4,7 @@ import { malCatalog, verifyMal } from './providers/mal.js';
 import { simklCatalog, simklPinStart, simklPinCheck, verifySimkl } from './providers/simkl.js';
 import { tvdbCatalog, verifyTvdb } from './providers/tvdb.js';
 
-const VERIFY = { anilist: verifyAnilist, mal: verifyMal, simkl: verifySimkl, tvdb: verifyTvdb, torbox: (cfg) => verifyTorbox(cfg), trakt: (cfg) => verifyTrakt(cfg), mdblist: (cfg) => verifyMdblist(cfg) };
+const VERIFY = { anilist: verifyAnilist, mal: verifyMal, simkl: verifySimkl, tvdb: verifyTvdb, torbox: (cfg) => verifyTorbox(cfg), wetrakr: (cfg) => verifyWetrakr(cfg), mdblist: (cfg) => verifyMdblist(cfg) };
 import { resolveId } from './mapping.js';
 import { mapLimit, rating10, PAGE_SIZE } from './util.js';
 import { getMeta } from './providers/meta.js';
@@ -12,7 +12,7 @@ import { bywCatalog, bywStatus } from './providers/byw.js';
 import { nativeFor, nativeExtra } from './providers/fallback.js';
 import { tmdbCatalog } from './providers/tmdb.js';
 import { torboxCatalog, torboxStreams, playbackLink, verifyTorbox } from './providers/torbox.js';
-import { traktCatalog, traktDeviceStart, traktDevicePoll, verifyTrakt } from './providers/trakt.js';
+import { wetrakrCatalog, wetrakrDeviceStart, wetrakrDevicePoll, verifyWetrakr } from './providers/wetrakr.js';
 import { mdblistCatalog, mdbMyLists, mdbListInfo, parseListRef, verifyMdblist } from './providers/mdblist.js';
 import { backupCatalog, backupSources, saveBackup } from './backup.js';
 import { deviceStart, devicePoll } from './simkl-auth.js';
@@ -28,7 +28,7 @@ const PROVIDERS = {
   byw: (key, extra, cfg, page) => bywCatalog(Number(key), cfg, page),
   tmdb: tmdbCatalog,
   torbox: torboxCatalog,
-  trakt: traktCatalog,
+  wetrakr: wetrakrCatalog,
   mdblist: mdblistCatalog,
 };
 const USER_LIST_KEYS = new Set(['watching', 'planning', 'plan_to_watch', 'plantowatch']);
@@ -183,7 +183,7 @@ async function handleCatalog(res, rawCfg, type, id, extraStr) {
   const extra = parseExtra(extraStr);
   try {
     const metas = await collect(def, extra, cfg);
-    const personal = USER_LIST_KEYS.has(def.key) || ['byw', 'torbox', 'mdblist'].includes(def.provider) || ['watchlist', 'recent', 'recommended'].includes(def.key);
+    const personal = USER_LIST_KEYS.has(def.key) || ['byw', 'torbox', 'mdblist'].includes(def.provider) || ['watchlist', 'recent', 'hold'].includes(def.key);
     const cache = personal
       ? 'public, max-age=120, s-maxage=300'
       : 'public, max-age=900, s-maxage=1800, stale-while-revalidate=43200';
@@ -235,7 +235,7 @@ export async function handle(req, res) {
       const body = await readBody(req);
       if (body.service === 'byw') {
         const cfgB = effectiveConfig(normalizeConfig(body));
-        const linked = !!(cfgB.anilistUser || cfgB.anilistToken || cfgB.malUser || cfgB.simklToken || cfgB.simklRefresh || cfgB.traktConn);
+        const linked = !!(cfgB.anilistUser || cfgB.anilistToken || cfgB.malUser || cfgB.simklToken || cfgB.simklRefresh || cfgB.wetrakrConn);
         const titles = linked ? await bywStatus(cfgB).catch(() => []) : [];
         const result = titles.length
           ? { ok: true, message: 'Because you watched rows: ' + titles.join(' · ') }
@@ -249,18 +249,18 @@ export async function handle(req, res) {
       const result = await fn(effectiveConfig(normalizeConfig(body)));
       return send(res, 200, result, { 'Cache-Control': 'no-store' });
     }
-    // Trakt sign-in (device flow)
-    if (path === '/api/trakt/device' && req.method === 'POST') {
+    // WeTrakr sign-in (device flow)
+    if (path === '/api/wetrakr/device' && req.method === 'POST') {
       try {
-        return send(res, 200, await traktDeviceStart(), { 'Cache-Control': 'no-store' });
+        return send(res, 200, await wetrakrDeviceStart(), { 'Cache-Control': 'no-store' });
       } catch (err) {
         return send(res, 502, { error: err.message });
       }
     }
-    if (path === '/api/trakt/device/poll' && req.method === 'POST') {
+    if (path === '/api/wetrakr/device/poll' && req.method === 'POST') {
       const body = await readBody(req);
       try {
-        return send(res, 200, await traktDevicePoll(String(body.handle || '')), { 'Cache-Control': 'no-store' });
+        return send(res, 200, await wetrakrDevicePoll(String(body.handle || '')), { 'Cache-Control': 'no-store' });
       } catch (err) {
         return send(res, 502, { error: err.message });
       }

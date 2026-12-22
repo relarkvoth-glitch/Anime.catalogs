@@ -7,7 +7,7 @@ import { publicList } from './mal.js';
 import { toItem as anilistToItem } from './anilist.js';
 import { loadMapping } from '../mapping.js';
 import { simklFetch, simklConnected, simklIdentity } from '../simkl-auth.js';
-import { recentShows, traktAvailable } from './trakt.js';
+import { wetrakrRecent, wetrakrAvailable } from './wetrakr.js';
 import { anilistForImdb } from '../enrich.js';
 
 export const BYW_SLOTS = 3;
@@ -49,12 +49,11 @@ async function fromSimkl(cfg) {
   };
 }
 
-async function fromTrakt(cfg) {
-  const recent = await recentShows(cfg);
+async function fromWetrakr(cfg) {
+  const recent = await wetrakrRecent(cfg);
   const rows = [];
   const seen = new Set();
-  for (const r of recent) {
-    const m = r.show || r.movie;
+  for (const m of recent) {
     const imdb = m?.ids?.imdb;
     const anilist = imdb ? await anilistForImdb(imdb) : null;
     if (!anilist) continue; // not an anime
@@ -104,11 +103,11 @@ async function fromMal(cfg) {
 }
 
 export function history(cfg) {
-  const key = `byw:hist:${simklIdentity(cfg)}:${cfg.traktConn ? cfg.traktConn.slice(-8) : ''}:${cfg.anilistUser || ''}:${cfg.anilistToken ? 't' : ''}:${cfg.malUser || ''}`;
+  const key = `byw:hist:${simklIdentity(cfg)}:${cfg.wetrakrConn ? cfg.wetrakrConn.slice(-8) : ''}:${cfg.anilistUser || ''}:${cfg.anilistToken ? 't' : ''}:${cfg.malUser || ''}`;
   return memo(key, 10 * 60e3, async () => {
     const sources = [];
     if (simklConnected(cfg)) sources.push(fromSimkl);
-    if (cfg.traktConn && traktAvailable()) sources.push(fromTrakt);
+    if (cfg.wetrakrConn && wetrakrAvailable()) sources.push(fromWetrakr);
     if (cfg.anilistUser || cfg.anilistToken) sources.push(fromAnilist);
     if (cfg.malUser) sources.push(fromMal);
     for (const src of sources) {
