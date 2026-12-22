@@ -18,7 +18,10 @@ const ANILIST_USER = [['anilistUser'], ['anilistToken']];
 const SIMKL_USER = [['simklToken', 'simklClientId'], ['simklRefresh', 'simklClientId']];
 const TVDB = [['tvdbKey']];
 const TORBOX = [['torboxKey']];
-const ANY_HISTORY = [['anilistUser'], ['anilistToken'], ['malUser'], ['simklToken', 'simklClientId'], ['simklRefresh', 'simklClientId']];
+const TRAKT_PUBLIC = [['traktServer']];
+const TRAKT_USER = [['traktServer', 'traktConn']];
+const MDBLIST = [['mdblistKey']];
+const ANY_HISTORY = [['anilistUser'], ['anilistToken'], ['malUser'], ['simklToken', 'simklClientId'], ['simklRefresh', 'simklClientId'], ['traktServer', 'traktConn']];
 
 // Keys set once on the server (Vercel environment variables). They are used
 // when the addon URL does not carry its own, and never shown on the page.
@@ -28,6 +31,7 @@ export function serverKeys() {
     simklClientId: process.env.SIMKL_CLIENT_ID || '',
     tvdbKey: process.env.TVDB_API_KEY || '',
     tvdbPin: process.env.TVDB_PIN || '',
+    traktServer: process.env.TRAKT_CLIENT_ID && process.env.TRAKT_CLIENT_SECRET ? '1' : '',
   };
 }
 
@@ -92,6 +96,15 @@ export const CATALOGS = [
   { id: 'tvdb.top', provider: 'tvdb', key: 'top', type: 'series', name: 'TVDB Top Anime', extra: [skip], on: true, needs: TVDB },
   { id: 'tvdb.airing', provider: 'tvdb', key: 'airing', type: 'series', name: 'TVDB Continuing Anime', extra: [skip], on: false, needs: TVDB },
 
+  { id: 'trakt.trending', provider: 'trakt', key: 'trending', type: 'series', name: 'Trakt Trending Anime', extra: [skip], on: true, needs: TRAKT_PUBLIC },
+  { id: 'trakt.popular', provider: 'trakt', key: 'popular', type: 'series', name: 'Trakt Popular Anime', extra: [skip], on: false, needs: TRAKT_PUBLIC },
+  { id: 'trakt.trending_movies', provider: 'trakt', key: 'trending_movies', type: 'movie', name: 'Trakt Trending Anime Movies', extra: [skip], on: false, needs: TRAKT_PUBLIC },
+  { id: 'trakt.watchlist', provider: 'trakt', key: 'watchlist', type: 'series', name: 'Trakt Watchlist', extra: [skip], on: true, needs: TRAKT_USER },
+  { id: 'trakt.recent', provider: 'trakt', key: 'recent', type: 'series', name: 'Trakt Recently Watched', extra: [skip], on: true, needs: TRAKT_USER },
+  { id: 'trakt.recommended', provider: 'trakt', key: 'recommended', type: 'series', name: 'Trakt Recommended for You', extra: [], on: true, needs: TRAKT_USER },
+
+  { id: 'mdblist.watchlist', provider: 'mdblist', key: 'watchlist', type: 'series', name: 'MDBList Watchlist', extra: [skip], on: true, needs: MDBLIST },
+
   { id: 'torbox.library', provider: 'torbox', key: 'library', type: 'series', name: 'In my TorBox', extra: [], on: true, needs: TORBOX },
 
   { id: 'search.series', provider: 'anilist', key: 'search_series', type: 'series', name: 'Anime Search', extra: [search, skip], on: true },
@@ -106,16 +119,23 @@ export const DEFAULT_CONFIG = {
   provideMeta: true,
 };
 
-const SECRET_FIELDS = ['anilistUser', 'anilistToken', 'malClientId', 'malUser', 'simklClientId', 'simklToken', 'simklRefresh', 'tvdbKey', 'tvdbPin', 'torboxKey'];
+const SECRET_FIELDS = ['anilistUser', 'anilistToken', 'malClientId', 'malUser', 'simklClientId', 'simklToken', 'simklRefresh', 'tvdbKey', 'tvdbPin', 'torboxKey', 'traktConn', 'mdblistKey'];
 
 export function normalizeConfig(raw = {}) {
   const cfg = { ...DEFAULT_CONFIG };
+  if (Array.isArray(raw.mdblistLists)) {
+    cfg.mdblistLists = raw.mdblistLists
+      .filter((l) => l && /^(\d+|[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)$/.test(String(l.ref || '')))
+      .slice(0, 40)
+      .map((l) => ({ ref: String(l.ref), name: String(l.name || l.ref).slice(0, 80), media: l.media === 'movie' ? 'movie' : l.media === 'show' ? 'show' : 'mixed' }));
+  }
+  const mdbRefs = new Set((cfg.mdblistLists || []).map((l) => `mdb~${l.ref}`));
   const extUrl = raw.extUrl ? validManifestUrl(raw.extUrl) : null;
   if (extUrl) cfg.extUrl = extUrl;
   if (Array.isArray(raw.catalogs)) {
     const known = new Set(CATALOGS.map((c) => c.id));
     cfg.catalogs = raw.catalogs
-      .filter((id) => typeof id === 'string' && (known.has(id) || (extUrl && isExternalId(id))))
+      .filter((id) => typeof id === 'string' && (known.has(id) || (extUrl && isExternalId(id)) || mdbRefs.has(id)))
       .slice(0, 200);
   }
   if (raw.idMode === 'kitsu') cfg.idMode = 'kitsu';
@@ -124,6 +144,7 @@ export function normalizeConfig(raw = {}) {
   cfg.provideMeta = raw.provideMeta !== false;
   cfg.extTiles = raw.extTiles !== false;
   cfg.torboxStreams = raw.torboxStreams !== false;
+  cfg.mdblistAnimeOnly = raw.mdblistAnimeOnly !== false;
   for (const f of SECRET_FIELDS) {
     if (typeof raw[f] === 'string' && raw[f].trim()) cfg[f] = raw[f].trim().slice(0, 2000);
   }
@@ -184,7 +205,13 @@ export async function buildManifest(cfg, baseUrl) {
   );
   const external = await externalManifestCatalogs(cfg.extUrl, cfg.catalogs.filter(isExternalId), cfg.extTiles);
   const extByKey = new Map(external.map(({ key, ...c }) => [key, c]));
-  const catalogs = cfg.catalogs.map((id) => builtIn.get(id) || extByKey.get(id)).filter(Boolean);
+  const mdbById = new Map(
+    (cfg.mdblistKey ? cfg.mdblistLists || [] : []).map((l) => [
+      `mdb~${l.ref}`,
+      { id: `mdb~${l.ref}`, type: l.media === 'movie' ? 'movie' : 'series', name: l.name, extra: [{ name: 'skip', isRequired: false }] },
+    ]),
+  );
+  const catalogs = cfg.catalogs.map((id) => builtIn.get(id) || extByKey.get(id) || mdbById.get(id)).filter(Boolean);
   // Filter-only catalogs kept for collection tiles go last (never shown as rows).
   for (const [key, c] of extByKey) if (!cfg.catalogs.includes(key)) catalogs.push(c);
   const types = [...new Set(['series', 'movie', ...catalogs.map((c) => c.type)])];

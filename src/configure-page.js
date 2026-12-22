@@ -168,6 +168,36 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {} }) {
     </section>
 
     <section class="card">
+      <h3>Trakt</h3>
+      <p class="hint" id="traktHint">Trending and popular anime work without an account. Connect to add your watchlist, recently watched and recommendations (anime only).</p>
+      <div class="row">
+        <button type="button" class="primary" id="traktLogin">Connect Trakt</button>
+        <button type="button" id="traktLogout" hidden>Disconnect</button>
+      </div>
+      <input type="hidden" id="traktConn">
+      <div class="pin" id="traktPin" hidden></div>
+      <div class="check" id="check-trakt"></div>
+    </section>
+
+    <section class="card">
+      <h3>MDBList <span class="opt-tag">optional</span></h3>
+      <p class="hint">Your MDBList lists and watchlist as rows, plus any public list. Key: <a href="https://mdblist.com/preferences/" target="_blank" rel="noopener">mdblist.com/preferences</a> → API key.</p>
+      <label for="mdblistKey">API key</label>
+      <input type="password" id="mdblistKey" autocomplete="off">
+      <div class="row" style="margin-top:8px">
+        <button type="button" class="small" id="mdbLoad">Load my lists</button>
+      </div>
+      <label for="mdbUrl">Add a public list (its mdblist.com link)</label>
+      <div class="row">
+        <input type="text" id="mdbUrl" autocomplete="off" placeholder="https://mdblist.com/lists/user/list-name">
+        <button type="button" class="small" id="mdbAdd">Add</button>
+      </div>
+      <label style="display:flex;gap:8px;align-items:center;color:var(--text);margin-top:12px"><input type="checkbox" id="mdblistAnimeOnly"> Keep only anime from these lists</label>
+      <div class="check" id="check-mdblist"></div>
+      <div class="pin" id="mdbStatus" hidden></div>
+    </section>
+
+    <section class="card">
       <h3>TorBox <span class="opt-tag">optional</span></h3>
       <p class="hint">Plays what is already in your TorBox library: when you open an episode, matching files from your downloads are offered. Nothing is searched for or added. Key: <a href="https://torbox.app/settings" target="_blank" rel="noopener">torbox.app/settings</a> → API key.</p>
       <label for="torboxKey">API key</label>
@@ -239,8 +269,8 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {} }) {
   const CFG = JSON.parse(document.getElementById('configData').textContent);
   const SERVER = JSON.parse(document.getElementById('serverData').textContent);
   const FIELD_LABEL = { malClientId: 'MAL Client ID', malUser: 'MAL username', anilistUser: 'AniList username',
-    anilistToken: 'AniList token', simklClientId: 'Simkl app ID', simklToken: 'Simkl connection', simklRefresh: 'Simkl connection', tvdbKey: 'TVDB key', torboxKey: 'TorBox key', extUrl: 'addon link' };
-  const FIELDS = ['anilistUser', 'anilistToken', 'malClientId', 'malUser', 'simklClientId', 'simklToken', 'simklRefresh', 'tvdbKey', 'tvdbPin', 'torboxKey', 'extUrl'];
+    anilistToken: 'AniList token', simklClientId: 'Simkl app ID', simklToken: 'Simkl connection', simklRefresh: 'Simkl connection', tvdbKey: 'TVDB key', torboxKey: 'TorBox key', traktConn: 'Trakt connection', traktServer: 'Trakt set up on the server', mdblistKey: 'MDBList key', extUrl: 'addon link' };
+  const FIELDS = ['anilistUser', 'anilistToken', 'malClientId', 'malUser', 'simklClientId', 'simklToken', 'simklRefresh', 'tvdbKey', 'tvdbPin', 'torboxKey', 'traktConn', 'mdblistKey', 'extUrl'];
   const $ = (id) => document.getElementById(id);
 
   // Order: enabled catalogs in saved order first, then the rest.
@@ -255,6 +285,7 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {} }) {
   $('provideMeta').checked = CFG.provideMeta !== false;
   $('extTiles').checked = CFG.extTiles !== false;
   $('torboxStreams').checked = CFG.torboxStreams !== false;
+  $('mdblistAnimeOnly').checked = CFG.mdblistAnimeOnly !== false;
 
   const val = (f) => $(f).value.trim();
   const has = (f) => !!val(f) || !!SERVER[f];
@@ -299,6 +330,8 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {} }) {
       provideMeta: $('provideMeta').checked,
       extTiles: $('extTiles').checked,
       torboxStreams: $('torboxStreams').checked,
+      mdblistAnimeOnly: $('mdblistAnimeOnly').checked,
+      mdblistLists: CATS.filter((c) => c.group === 'mdb' && enabled.has(c.id)).map((c) => ({ ref: c.ref, name: c.listName, media: c.media })),
     };
     for (const f of FIELDS) if (val(f)) cfg[f] = val(f);
     return cfg;
@@ -330,7 +363,9 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {} }) {
     simkl: ['simklToken', 'simklRefresh', 'simklClientId'],
     tvdb: ['tvdbKey', 'tvdbPin'],
     torbox: ['torboxKey'],
-    byw: ['anilistUser', 'anilistToken', 'malUser', 'simklToken', 'simklRefresh', 'simklClientId'],
+    trakt: ['traktConn'],
+    mdblist: ['mdblistKey'],
+    byw: ['anilistUser', 'anilistToken', 'malUser', 'simklToken', 'simklRefresh', 'simklClientId', 'traktConn'],
   };
   function showCheck(id, state, message) {
     const el = $(id);
@@ -386,7 +421,7 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {} }) {
     $('simklPin').hidden = true;
     refreshSimklButtons(); renderCats(); update(); runCheck('simkl'); runCheck('byw');
   };
-  document.querySelectorAll('input[name=idMode], input[name=titleLang], #showAdult, #provideMeta, #extTiles, #torboxStreams').forEach((el) => el.addEventListener('change', update));
+  document.querySelectorAll('input[name=idMode], input[name=titleLang], #showAdult, #provideMeta, #extTiles, #torboxStreams, #mdblistAnimeOnly').forEach((el) => el.addEventListener('change', update));
 
   $('copyUrl').onclick = async () => {
     if (!manifestUrl) return;
@@ -492,6 +527,107 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {} }) {
     }
   }
 
+  // ---- Trakt ----------------------------------------------------------------
+  function refreshTraktButtons() {
+    const connected = !!val('traktConn');
+    $('traktLogin').textContent = connected ? 'Reconnect Trakt' : 'Connect Trakt';
+    $('traktLogout').hidden = !connected;
+    if (!SERVER.traktServer) {
+      $('traktLogin').disabled = true;
+      $('traktHint').textContent = 'Trakt is not set up on this server yet.';
+    }
+  }
+  $('traktLogout').onclick = () => {
+    $('traktConn').value = '';
+    $('traktPin').hidden = true;
+    refreshTraktButtons(); renderCats(); update(); runCheck('trakt'); runCheck('byw');
+  };
+  let traktTimer;
+  $('traktLogin').onclick = async () => {
+    const box = $('traktPin');
+    box.hidden = false;
+    clearTimeout(traktTimer);
+    box.textContent = 'Getting a code…';
+    try {
+      const r = await fetch('/api/trakt/device', { method: 'POST' });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || r.status);
+      box.innerHTML = '<a class="btn primary" target="_blank" rel="noopener" style="margin:6px 0"></a>' +
+        '<div>Open the page, sign in to Trakt if asked, enter this code and tap Yes. Then come back here; this page notices by itself.</div>' +
+        '<div style="margin-top:6px">Code: <code></code></div>';
+      const a = box.querySelector('a');
+      a.href = d.verification_url || 'https://trakt.tv/activate';
+      a.textContent = 'Open trakt.tv/activate';
+      box.querySelector('code').textContent = d.user_code;
+      let every = Math.max(5, d.interval || 5) * 1000;
+      const deadline = Date.now() + Math.min(d.expires_in || 600, 600) * 1000;
+      const poll = async () => {
+        if (Date.now() > deadline) { box.textContent = 'The code expired. Tap Connect again.'; return; }
+        try {
+          const pr = await fetch('/api/trakt/device/poll', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ handle: d.handle }) });
+          const p = await pr.json();
+          if (p.state === 'ok' && p.conn) {
+            $('traktConn').value = p.conn;
+            box.hidden = true;
+            refreshTraktButtons(); renderCats(); update(); runCheck('trakt'); runCheck('byw');
+            return;
+          }
+          if (p.state === 'expired') { box.textContent = 'The code expired. Tap Connect again.'; return; }
+          if (p.state === 'denied') { box.textContent = 'Access was refused on Trakt.'; return; }
+          if (p.state === 'slow_down') every += 5000;
+          if (!pr.ok) throw new Error(p.error || pr.status);
+        } catch (e) {
+          box.textContent = 'Trakt login failed: ' + e.message;
+          return;
+        }
+        traktTimer = setTimeout(poll, every);
+      };
+      traktTimer = setTimeout(poll, every);
+    } catch (e) {
+      box.textContent = 'Trakt login failed: ' + e.message;
+    }
+  };
+
+  // ---- MDBList lists ---------------------------------------------------------
+  function addMdbList(l, tick) {
+    const id = 'mdb~' + l.ref;
+    if (!CATS.some((c) => c.id === id)) {
+      CATS.push({ id, ref: l.ref, listName: l.name, media: l.media, name: l.name + ' · MDBList', type: l.media === 'movie' ? 'movie' : 'series', group: 'mdb', needs: [['mdblistKey']] });
+    }
+    if (!order.includes(id)) order.push(id);
+    if (tick) enabled.add(id);
+  }
+  for (const l of CFG.mdblistLists || []) addMdbList(l, false);
+  async function mdbFetch(body) {
+    const say = (state, msg) => { const b = $('mdbStatus'); b.hidden = false; b.textContent = msg; };
+    if (!val('mdblistKey')) { say('bad', 'Add your MDBList API key first.'); return null; }
+    say('busy', 'Loading…');
+    try {
+      const r = await fetch('/api/mdblist/lists', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mdblistKey: val('mdblistKey'), ...body }) });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || r.status);
+      return { lists: d.lists, say };
+    } catch (e) {
+      say('bad', 'Could not load: ' + e.message);
+      return null;
+    }
+  }
+  $('mdbLoad').onclick = async () => {
+    const res = await mdbFetch({});
+    if (!res) return;
+    for (const l of res.lists) addMdbList(l, false);
+    res.say('ok', res.lists.length ? res.lists.length + ' lists added to the catalog list below (unticked). Tick the ones you want.' : 'You have no lists on MDBList yet.');
+    renderCats(); update();
+  };
+  $('mdbAdd').onclick = async () => {
+    const res = await mdbFetch({ url: $('mdbUrl').value.trim() });
+    if (!res) return;
+    for (const l of res.lists) addMdbList(l, true);
+    $('mdbUrl').value = '';
+    res.say('ok', 'Added "' + res.lists[0].name + '" (ticked, at the bottom of the catalog list).');
+    renderCats(); update();
+  };
+
   // Import from another addon
   async function loadExt(fresh) {
     const link = val('extUrl');
@@ -524,6 +660,8 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {} }) {
   renderCats();
   update();
   refreshSimklButtons();
+  refreshTraktButtons();
+  renderCats();
   for (const svc of Object.keys(CHECK_FIELDS)) runCheck(svc);
   if (CFG.extUrl) loadExt(false);
 })();
