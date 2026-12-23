@@ -1,3 +1,4 @@
+import { ANILIST_GENRES, BUILDER_TAGS } from './providers/anilist.js';
 // Server-rendered configure page. Everything runs in the browser except
 // /api/encode (turns the settings into the URL segment) and the Simkl PIN proxy.
 
@@ -5,7 +6,7 @@ function safeJson(v) {
   return JSON.stringify(v).replace(/</g, '\\u003c');
 }
 
-export function renderConfigure({ catalogs, cfg, encrypted, server = {}, profile = null }) {
+export function renderConfigure({ catalogs, cfg, encrypted, server = {}, profile = null, template = false }) {
   const cats = catalogs.map((c) => ({
     id: c.id,
     name: c.name,
@@ -168,6 +169,22 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {}, profile
   .modal .code { font-family: ui-monospace, Menlo, monospace; font-size: 22px; letter-spacing: .06em; color: var(--accent2); background: #0f0e15; border-radius: 12px; padding: 14px; text-align: center; margin: 6px 0 14px; user-select: all; }
   .modal .row { justify-content: flex-end; }
   .modal .err { color: var(--bad); font-size: 13px; margin-top: 8px; }
+  select.sel { appearance: none; background: #0f0e15 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%239b94ab' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 12px center; color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 9px 34px 9px 12px; font: inherit; font-size: 15px; }
+  select.sel.wide { width: 100%; }
+  .seg { display: flex; background: #0f0e15; border-radius: 12px; padding: 4px; gap: 4px; margin: 4px 0 4px; }
+  .seg button { flex: 1; background: transparent; color: var(--muted); }
+  .seg button.on { background: #2a2634; color: var(--text); }
+  ul.rows .handle { touch-action: none; cursor: grab; color: var(--muted); padding: 10px 8px; font-size: 18px; line-height: 1; user-select: none; -webkit-user-select: none; }
+  ul.rows li.dragging { opacity: .92; background: var(--panel2); box-shadow: 0 8px 30px rgba(0,0,0,.6); position: relative; z-index: 5; border-radius: 12px; }
+  ul.rows li.ph { background: rgba(255,92,138,.08); border: 1px dashed var(--accent); border-radius: 12px; }
+  ul.rows .info { cursor: pointer; }
+  .preview { display: flex; gap: 8px; overflow-x: auto; padding: 4px 10px 12px 42px; scrollbar-width: none; }
+  .preview::-webkit-scrollbar { display: none; }
+  .preview .p { flex: none; width: 74px; }
+  .preview img { width: 74px; height: 110px; object-fit: cover; border-radius: 8px; background: #221f2c; display: block; }
+  .preview span { display: block; font-size: 11px; color: var(--muted); margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .preview .msg { color: var(--muted); font-size: 13px; padding: 6px 0; }
+  li.prevrow { display: block !important; padding: 0 !important; border-top: 0 !important; }
   /* App shell */
   body { padding-bottom: calc(150px + env(safe-area-inset-bottom)); }
   main { padding-top: calc(10px + env(safe-area-inset-top)); }
@@ -241,9 +258,17 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {}, profile
       <div class="links" id="installLinks" hidden><a id="copyUrl" href="#">Copy link</a><a id="installWeb" href="#" target="_blank" rel="noopener">Stremio Web</a><a id="showCode" href="#">Edit code</a></div>
       ${encrypted ? '' : '<div class="note">Your keys are stored inside this link. Treat it like a password and do not share it.</div>'}
     </div>
+    <div class="card" id="templateNote" hidden>
+      <div class="ctitle">Started from a shared template</div>
+      <p class="hint" style="margin:0">The rows and preferences were copied for you. Connect your own accounts under Accounts, then tap Save to get your own link.</p>
+    </div>
     <div class="card">
       <div class="ctitle">Accounts</div>
       <ul class="sumlist" id="sumAccounts"></ul>
+    </div>
+    <div class="card" id="statusCard" hidden>
+      <div class="ctitle">Status</div>
+      <ul class="sumlist" id="statusList"></ul>
     </div>
     <button type="button" class="card cardlink" data-go="rows">
       <div class="ctitle">Rows</div>
@@ -385,6 +410,11 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {}, profile
       <div class="panel"><ul class="rows" id="rows"></ul></div>
     </div>
     <div class="tabpanel" data-panel="rows:add">
+      <button type="button" class="card cardlink" id="newRowBtn" style="margin-bottom:12px">
+        <div class="ctitle" style="margin:0">Create your own row</div>
+        <div class="hint" style="margin:4px 0 0;color:var(--muted);font-size:14px">Pick a genre, a tag such as Isekai, a sort order and a season.</div>
+        <span class="more">New</span>
+      </button>
       <input type="search" class="lib-search" id="libSearch" placeholder="Search rows, for example Top Rated" autocomplete="off">
       <div class="panel" id="lib"></div>
     </div>
@@ -440,6 +470,30 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {}, profile
     </div>
     </div>
     <div class="card">
+      <div class="ctitle">Filters</div>
+      <p class="hint">Apply to discovery rows (trending, popular, seasonal, imported rows…). Your own lists are never filtered.</p>
+      <div class="opt">
+        <label><input type="checkbox" id="hideSeen"> Hide titles I've completed or dropped</label>
+        <label><input type="checkbox" id="hideKids"> Hide kids' shows</label>
+        <label style="justify-content:space-between">Minimum score
+          <select id="minScore" class="sel"><option value="0">Off</option><option value="6">6+</option><option value="6.5">6.5+</option><option value="7">7+</option><option value="7.5">7.5+</option><option value="8">8+</option><option value="8.5">8.5+</option></select>
+        </label>
+        <p class="sub" style="margin:4px 0 0">Hiding seen titles uses your Simkl, WeTrakr, AniList and MAL lists. Titles without a score yet (new shows) are kept.</p>
+      </div>
+    </div>
+    <div class="card" id="shareCard" hidden>
+      <div class="ctitle">Share a template</div>
+      <p class="hint">A link that copies your rows, your own rows and your preferences, with none of your keys or accounts. The other person connects their own accounts and saves.</p>
+      <div class="opt">
+        <label><input type="checkbox" id="shareImports"> Include my imported addons</label>
+        <p class="sub" style="margin:0 0 6px 30px">Some addon links (Xperience, for example) are tied to your account there.</p>
+        <label><input type="checkbox" id="shareUsers"> Include my AniList and MAL usernames</label>
+      </div>
+      <div class="row" style="margin-top:10px"><button type="button" class="primary" id="shareGo">Make the link</button></div>
+      <div class="url" id="shareLink" style="margin-top:12px"></div>
+      <div class="links" id="shareLinks" hidden><a href="#" id="shareCopy">Copy link</a></div>
+    </div>
+    <div class="card">
       <div class="ctitle">Use this page as an app</div>
       <p class="hint" id="appHint">On iPhone: open this page in Safari, tap Share, then Add to Home Screen. It opens full screen with its own icon. The app keeps its own storage, so it asks for your edit code once.</p>
     </div>
@@ -477,8 +531,34 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {}, profile
       <div class="pin" id="nvState">Loading…</div>
       <div class="err" id="nvErr2"></div>
       <div class="row" style="margin-top:14px"><button type="button" id="nvClose">Close</button><button type="button" class="primary" id="nvPush" disabled>Add to Nuvio</button></div>
+      <div id="nvColl" hidden style="margin-top:18px;border-top:1px solid var(--line);padding-top:14px">
+        <h3 style="font-size:17px;margin:0 0 6px">Anime collection</h3>
+        <p style="margin:0 0 10px">Adds a collection to this profile's home screen, with one folder per row, in your order. Your other collections stay as they are.</p>
+        <label class="tick" style="margin:0 0 6px"><input type="checkbox" id="nvPin" checked> Pin it to the top of the home screen</label>
+        <label style="display:flex;justify-content:space-between;align-items:center;color:var(--text);font-size:14px;margin:6px 0">Folders
+          <select id="nvFolders" class="sel"><option value="6">First 6 rows</option><option value="10" selected>First 10 rows</option><option value="15">First 15 rows</option><option value="99">All rows</option></select>
+        </label>
+        <div class="pin" id="nvCollState" hidden></div>
+        <div class="row" style="margin-top:10px"><button type="button" class="primary" id="nvCollGo">Create collection</button></div>
+      </div>
       <p style="margin:14px 0 0;font-size:12px"><a href="#" id="nvOut">Sign out of Nuvio on this device</a></p>
     </div>
+  </div>
+</div>
+<div class="overlay" id="builderBox" hidden>
+  <div class="modal" style="max-height:90vh;overflow:auto">
+    <h3 id="bTitle">Create your own row</h3>
+    <div class="seg" id="bType"><button type="button" data-v="series" class="on">Series</button><button type="button" data-v="movie">Movies</button></div>
+    <label for="bGenre">Genre</label><select id="bGenre" class="sel wide"></select>
+    <label for="bTag">Theme</label><select id="bTag" class="sel wide"></select>
+    <label for="bSort">Sort by</label>
+    <select id="bSort" class="sel wide"><option value="trending">Trending now</option><option value="popular">Most popular</option><option value="score">Highest rated</option><option value="newest">Newest</option></select>
+    <label for="bWhen">When</label>
+    <select id="bWhen" class="sel wide"><option value="any">Any time</option><option value="season">This season</option><option value="next">Next season</option><option value="year">A specific year</option></select>
+    <input type="text" id="bYear" inputmode="numeric" placeholder="Year, for example 2019" hidden style="margin-top:8px">
+    <label for="bName">Row name</label><input type="text" id="bName" autocomplete="off">
+    <div class="err" id="bErr"></div>
+    <div class="row" style="margin-top:14px"><button type="button" id="bDelete" hidden style="margin-right:auto;color:var(--bad)">Delete</button><button type="button" id="bCancel">Cancel</button><button type="button" class="primary" id="bSave">Add row</button></div>
   </div>
 </div>
 <div class="overlay" id="unlockBox" hidden>
@@ -496,10 +576,13 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {}, profile
 <script type="application/json" id="configData">${safeJson(cfg)}</script>
 <script type="application/json" id="serverData">${safeJson(server)}</script>
 <script type="application/json" id="profileData">${safeJson(profile)}</script>
+<script type="application/json" id="builderData">${safeJson({ genres: ANILIST_GENRES, tags: BUILDER_TAGS, template })}</script>
 <script>
 window.__start = (CFG, EDIT_CODE) => {
   const CATS = JSON.parse(document.getElementById('catalogData').textContent);
   const PROFILE = JSON.parse(document.getElementById('profileData').textContent);
+  const BUILD = JSON.parse(document.getElementById('builderData').textContent);
+  for (const r of CFG.customRows || []) CATS.push({ id: r.id, name: r.name, type: r.type, group: 'custom', spec: r, needs: null });
   const SERVER = JSON.parse(document.getElementById('serverData').textContent);
   const FIELD_LABEL = { malClientId: 'MAL Client ID', malUser: 'your MAL username', anilistUser: 'your AniList username',
     anilistToken: 'AniList token', simklClientId: 'Simkl app ID', simklToken: 'Simkl connected', simklRefresh: 'Simkl connected', tvdbKey: 'a TVDB key', torboxKey: 'a TorBox key', wetrakrConn: 'WeTrakr connected', wetrakrServer: 'WeTrakr set up on the server', mdblistKey: 'an MDBList key', extUrl: 'an imported addon' };
@@ -519,6 +602,9 @@ window.__start = (CFG, EDIT_CODE) => {
   $('extTiles').checked = CFG.extTiles !== false;
   $('torboxStreams').checked = CFG.torboxStreams !== false;
   $('mdblistAnimeOnly').checked = CFG.mdblistAnimeOnly !== false;
+  $('hideSeen').checked = !!CFG.hideSeen;
+  $('hideKids').checked = !!CFG.hideKids;
+  $('minScore').value = String(CFG.minScore || 0);
 
   const val = (f) => ($(f) ? $(f).value.trim() : '');
   const has = (f) => !!val(f) || !!SERVER[f];
@@ -526,6 +612,7 @@ window.__start = (CFG, EDIT_CODE) => {
   const needText = (c) => 'Needs ' + c.needs.map((alt) => alt.filter((f) => f !== 'wetrakrServer').map((f) => FIELD_LABEL[f] || f).join(' + ') || 'server setup').join(' or ');
 
   const GROUPS = [
+    ['mine', 'Your shows', '#0b3d2e', '#2fd18b'], ['custom', 'Your own rows', '#5a2a00', '#ffb347'],
     ['anilist', 'AniList', '#0f2a44', '#02a9ff'], ['mal', 'MyAnimeList', '#1d3170', '#2e51a2'], ['simkl', 'Simkl', '#101010', '#555'],
     ['wetrakr', 'WeTrakr', '#4c1d95', '#0ea5a4'], ['byw', 'Because you watched', '#7a2a12', '#ff8a3d'], ['mdblist', 'MDBList', '#1e3a6e', '#3a6db0'],
     ['mdb', 'MDBList lists', '#1e3a6e', '#3a6db0'], ['torbox', 'TorBox', '#05140d', '#127a4c'], ['tvdb', 'TVDB', '#123524', '#3c8d5a'],
@@ -579,6 +666,7 @@ window.__start = (CFG, EDIT_CODE) => {
   }
   { const [v, sub] = (location.hash.slice(1) || 'home').split('/'); go(v, sub, true); }
 
+  const previews = new Map(); // row id -> 'loading' | metas | error string
   function renderRows() {
     const ul = $('rows');
     ul.innerHTML = '';
@@ -586,34 +674,117 @@ window.__start = (CFG, EDIT_CODE) => {
     $('rowCount').textContent = mine.length ? '(' + mine.length + ')' : '';
     $('sumRowCount').textContent = mine.length;
     if (!mine.length) {
-      ul.innerHTML = '<li class="empty">No rows yet. Add some below.</li>';
+      ul.innerHTML = '<li class="empty">No rows yet. Add some under Add rows.</li>';
       return;
     }
     mine.forEach((id, idx) => {
       const c = CATS.find((x) => x.id === id);
       const ok = meets(c);
       const li = document.createElement('li');
-      li.innerHTML = '<span class="num"></span><div class="info"><div class="name"></div><div class="meta"></div></div>' +
-        '<button type="button" class="iconbtn" title="Move up">▲</button><button type="button" class="iconbtn" title="Move down">▼</button>' +
+      li.dataset.id = id;
+      li.innerHTML = '<span class="handle" title="Drag to move">⋮⋮</span><span class="num"></span><div class="info"><div class="name"></div><div class="meta"></div></div>' +
+        (c.group === 'custom' ? '<button type="button" class="iconbtn" title="Edit">✎</button>' : '') +
         '<button type="button" class="iconbtn" title="Remove">✕</button>';
       li.querySelector('.num').textContent = idx + 1;
       li.querySelector('.name').textContent = rowName(c);
       const meta = li.querySelector('.meta');
-      meta.textContent = sourceName(c) + ' · ' + typeLabel(c);
+      meta.textContent = sourceName(c) + ' · ' + typeLabel(c) + (previews.has(id) ? '' : ' · tap to preview');
       if (!ok) { li.className = 'idle'; const w = document.createElement('span'); w.className = 'warn'; w.textContent = 'Not shown yet: ' + (c.needs && c.needs.length > 2 ? 'connect AniList, MAL, Simkl or WeTrakr' : needText(c).replace(/^Needs/, 'needs')); meta.appendChild(w); }
-      const [up, down, rm] = li.querySelectorAll('button');
-      up.disabled = idx === 0;
-      down.disabled = idx === mine.length - 1;
-      const swap = (other) => {
-        const i = order.indexOf(id), j = order.indexOf(other);
-        [order[i], order[j]] = [order[j], order[i]];
-        renderAll(); update();
-      };
-      up.onclick = () => swap(mine[idx - 1]);
-      down.onclick = () => swap(mine[idx + 1]);
-      rm.onclick = () => { enabled.delete(id); renderAll(); update(); };
+      li.querySelector('[title=Remove]').onclick = () => { enabled.delete(id); previews.delete(id); renderAll(); update(); };
+      const edit = li.querySelector('[title=Edit]');
+      if (edit) edit.onclick = () => openBuilder(c);
+      li.querySelector('.info').onclick = () => togglePreview(id);
+      li.querySelector('.handle').addEventListener('pointerdown', (e) => startDrag(e, li));
       ul.appendChild(li);
+      if (previews.has(id)) ul.appendChild(previewRow(id));
     });
+  }
+
+  // ---- row previews ----------------------------------------------------------
+  function previewRow(id) {
+    const li = document.createElement('li');
+    li.className = 'prevrow';
+    const box = document.createElement('div');
+    box.className = 'preview';
+    const p = previews.get(id);
+    if (p === 'loading') box.innerHTML = '<div class="msg">Loading…</div>';
+    else if (typeof p === 'string') box.innerHTML = '<div class="msg"></div>', box.firstChild.textContent = p;
+    else if (!p.length) box.innerHTML = '<div class="msg">Nothing in this row right now.</div>';
+    else for (const m of p) {
+      const d = document.createElement('div');
+      d.className = 'p';
+      d.innerHTML = '<img loading="lazy" alt=""><span></span>';
+      if (m.poster) d.querySelector('img').src = m.poster;
+      d.querySelector('span').textContent = m.name;
+      box.appendChild(d);
+    }
+    li.appendChild(box);
+    return li;
+  }
+  async function togglePreview(id) {
+    if (previews.has(id)) { previews.delete(id); renderRows(); return; }
+    previews.set(id, 'loading'); renderRows();
+    try {
+      const r = await fetch('/api/preview', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ config: collect(), id, type: (CATS.find((c) => c.id === id) || {}).type }) });
+      const d = await r.json();
+      if (previews.has(id)) previews.set(id, d.metas || []);
+    } catch (e) {
+      if (previews.has(id)) previews.set(id, 'Could not load the preview.');
+    }
+    renderRows();
+  }
+
+  // ---- drag to reorder ---------------------------------------------------------
+  let drag = null;
+  function startDrag(e, li) {
+    e.preventDefault();
+    const ul = $('rows');
+    [...ul.querySelectorAll('li.prevrow')].forEach((x) => x.remove());
+    const rect = li.getBoundingClientRect();
+    const ph = document.createElement('li');
+    ph.className = 'ph';
+    ph.style.height = rect.height + 'px';
+    li.after(ph);
+    li.classList.add('dragging');
+    li.style.position = 'fixed'; li.style.left = rect.left + 'px'; li.style.top = rect.top + 'px'; li.style.width = rect.width + 'px';
+    drag = { li, ph, dy: e.clientY - rect.top, ul };
+    li.setPointerCapture && li.querySelector('.handle').setPointerCapture(e.pointerId);
+    const place = (y) => {
+      drag.li.style.top = (y - drag.dy) + 'px';
+      const others = [...drag.ul.querySelectorAll('li:not(.dragging):not(.ph)')];
+      let placed = false;
+      for (const o of others) {
+        const r = o.getBoundingClientRect();
+        if (y < r.top + r.height / 2) { o.before(drag.ph); placed = true; break; }
+      }
+      if (!placed) drag.ul.appendChild(drag.ph);
+    };
+    const move = (ev) => { if (drag) { drag.y = ev.clientY; place(ev.clientY); } };
+    // Keep scrolling while the finger rests near the top or bottom edge.
+    const tick = () => {
+      if (!drag) return;
+      const y = drag.y == null ? e.clientY : drag.y;
+      const top = 130, bottom = window.innerHeight - 170;
+      const v = y < top ? -Math.ceil((top - y) / 6) : y > bottom ? Math.ceil((y - bottom) / 6) : 0;
+      if (v) { window.scrollBy(0, v); place(y); }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+    const end = () => {
+      document.removeEventListener('pointermove', move);
+      document.removeEventListener('pointerup', end);
+      document.removeEventListener('pointercancel', end);
+      if (!drag) return;
+      drag.ph.replaceWith(drag.li);
+      const ids = [...drag.ul.querySelectorAll('li[data-id]')].map((x) => x.dataset.id);
+      drag = null;
+      // New order: the dragged rows in their new order, then everything else as before.
+      order = [...ids, ...order.filter((id) => !ids.includes(id))];
+      renderAll(); update();
+    };
+    document.addEventListener('pointermove', move);
+    document.addEventListener('pointerup', end);
+    document.addEventListener('pointercancel', end);
   }
 
   const openGroups = new Set();
@@ -663,6 +834,12 @@ window.__start = (CFG, EDIT_CODE) => {
           else { enabled.add(c.id); order = [...order.filter((x) => x !== c.id && enabled.has(x)), c.id, ...order.filter((x) => x !== c.id && !enabled.has(x))]; }
           renderAll(); update();
         };
+        if (c.group === 'custom') {
+          const ed = document.createElement('button');
+          ed.type = 'button'; ed.className = 'setup'; ed.textContent = 'Edit';
+          ed.onclick = () => openBuilder(c);
+          li.appendChild(ed);
+        }
         if (!ok) {
           const field = c.needs[0].find((f) => !has(f));
           const svc = CARD_OF_FIELD[field];
@@ -697,6 +874,10 @@ window.__start = (CFG, EDIT_CODE) => {
       mdblistAnimeOnly: $('mdblistAnimeOnly').checked,
       mdblistLists: CATS.filter((c) => c.group === 'mdb' && enabled.has(c.id)).map((c) => ({ ref: c.ref, name: c.listName, media: c.media })),
       extUrls: addons.map((a) => a.url),
+      customRows: CATS.filter((c) => c.group === 'custom').map((c) => c.spec),
+      hideSeen: $('hideSeen').checked,
+      hideKids: $('hideKids').checked,
+      minScore: Number($('minScore').value) || 0,
     };
     for (const f of FIELDS) if (val(f)) cfg[f] = val(f);
     return cfg;
@@ -718,7 +899,7 @@ window.__start = (CFG, EDIT_CODE) => {
       $('url').textContent = manifestUrl;
       $('installHint').textContent = 'Your permanent link. Saved changes reach your apps by themselves.';
       $('installBtns').hidden = false; $('installLinks').hidden = false;
-      $('showCode').hidden = !editCode; $('codeCard').hidden = !editCode;
+      $('showCode').hidden = !editCode; $('codeCard').hidden = !editCode; $('shareCard').hidden = !editCode;
       $('installStremio').href = manifestUrl.replace(/^https?:/, 'stremio:');
       $('installWeb').href = 'https://web.stremio.com/#/addons?addon=' + encodeURIComponent(manifestUrl);
       if (!saving) {
@@ -783,6 +964,117 @@ window.__start = (CFG, EDIT_CODE) => {
       location.href = '/p.' + d.id + '/configure';
     } catch (e) { $('importErr').textContent = e.message; }
   };
+  // ---- row builder -------------------------------------------------------------
+  let editing = null;
+  const fillSelect = (sel, any, list) => { sel.innerHTML = ''; [[ '', any ], ...list.map((x) => [x, x])].forEach(([v, t]) => { const o = document.createElement('option'); o.value = v; o.textContent = t; sel.appendChild(o); }); };
+  fillSelect($('bGenre'), 'Any genre', BUILD.genres);
+  fillSelect($('bTag'), 'Any theme', BUILD.tags);
+  let bType = 'series', nameTouched = false;
+  function setType(t) { bType = t; $('bType').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === t)); autoName(); }
+  $('bType').querySelectorAll('button').forEach((b) => (b.onclick = () => setType(b.dataset.v)));
+  function autoName() {
+    if (nameTouched) return;
+    const parts = [];
+    const sort = { trending: 'Trending', popular: 'Popular', score: 'Top rated', newest: 'New' }[$('bSort').value];
+    const what = [$('bTag').value, $('bGenre').value].filter(Boolean).join(' ') || 'anime';
+    parts.push(sort, what + (bType === 'movie' ? ' movies' : ''));
+    const w = $('bWhen').value;
+    if (w === 'season') parts.push('this season');
+    if (w === 'next') parts.push('next season');
+    if (w === 'year' && $('bYear').value) parts.push('(' + $('bYear').value + ')');
+    $('bName').value = parts.join(' ');
+  }
+  ['bGenre', 'bTag', 'bSort'].forEach((f) => $(f).addEventListener('change', autoName));
+  $('bWhen').addEventListener('change', () => { $('bYear').hidden = $('bWhen').value !== 'year'; autoName(); });
+  $('bYear').addEventListener('input', autoName);
+  $('bName').addEventListener('input', () => { nameTouched = true; });
+  function openBuilder(c) {
+    editing = c || null;
+    const sp = c ? c.spec : {};
+    nameTouched = !!c;
+    $('bTitle').textContent = c ? 'Edit your row' : 'Create your own row';
+    $('bSave').textContent = c ? 'Save row' : 'Add row';
+    $('bDelete').hidden = !c;
+    $('bGenre').value = sp.genre || ''; $('bTag').value = sp.tag || ''; $('bSort').value = sp.sort || 'trending';
+    $('bWhen').value = sp.when || 'any'; $('bYear').value = sp.year || ''; $('bYear').hidden = $('bWhen').value !== 'year';
+    $('bErr').textContent = '';
+    setType(sp.type || 'series');
+    if (c) $('bName').value = sp.name; else autoName();
+    $('builderBox').hidden = false;
+  }
+  $('newRowBtn').onclick = () => openBuilder(null);
+  $('bCancel').onclick = () => { $('builderBox').hidden = true; };
+  $('bDelete').onclick = () => {
+    if (!editing) return;
+    const i = CATS.indexOf(editing);
+    if (i >= 0) CATS.splice(i, 1);
+    enabled.delete(editing.id); order = order.filter((x) => x !== editing.id);
+    $('builderBox').hidden = true; renderAll(); update();
+  };
+  $('bSave').onclick = () => {
+    const year = Number($('bYear').value);
+    if ($('bWhen').value === 'year' && !(year >= 1960 && year <= 2100)) { $('bErr').textContent = 'Type a year, for example 2019.'; return; }
+    const spec = {
+      id: editing ? editing.id : 'cr~' + Math.random().toString(36).slice(2, 10).replace(/[^a-z0-9]/g, 'x').padEnd(8, 'x'),
+      name: ($('bName').value.trim() || 'My row').slice(0, 60), type: bType,
+      genre: $('bGenre').value || undefined, tag: $('bTag').value || undefined,
+      sort: $('bSort').value, when: $('bWhen').value, year: $('bWhen').value === 'year' ? year : undefined,
+    };
+    if (editing) { editing.spec = spec; editing.name = spec.name; editing.type = spec.type; previews.delete(spec.id); }
+    else {
+      CATS.push({ id: spec.id, name: spec.name, type: spec.type, group: 'custom', spec, needs: null });
+      enabled.add(spec.id);
+      order = [...order.filter((x) => enabled.has(x) && x !== spec.id), spec.id, ...order.filter((x) => !enabled.has(x))];
+    }
+    $('builderBox').hidden = true;
+    renderAll(); update();
+    toast(editing ? 'Row updated' : 'Row added at the end of your rows');
+  };
+
+  // ---- status card on Home -----------------------------------------------------
+  const ago = (iso) => { const h = Math.round((Date.now() - Date.parse(iso)) / 3600e3); return h < 1 ? 'less than an hour ago' : h < 48 ? h + ' h ago' : Math.round(h / 24) + ' days ago'; };
+  async function loadStatus() {
+    const cfg = collect();
+    if (!(cfg.extUrls || []).length && !cfg.wetrakrConn) { $('statusCard').hidden = true; return; }
+    try {
+      const r = await fetch('/api/status', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ config: cfg }) });
+      const d = await r.json();
+      const ul = $('statusList');
+      ul.innerHTML = '';
+      const line = (name, state, text) => {
+        const li = document.createElement('li');
+        li.innerHTML = '<span class="nm"></span><span class="st"><span class="dot"></span><span class="t"></span></span>';
+        li.querySelector('.nm').textContent = name;
+        li.querySelector('.st').className = 'st ' + state;
+        li.querySelector('.t').textContent = text;
+        ul.appendChild(li);
+      };
+      for (const i of d.imports || []) {
+        const backup = i.backupAt ? 'backup ' + ago(i.backupAt) : 'no backup';
+        line(i.name, i.up ? 'ok' : 'bad', (i.up ? 'Working' : 'Not answering (' + i.error + '), stand-ins in use') + ' · ' + backup);
+      }
+      const w = d.wetrakr;
+      if (w && w.remaining != null) line('WeTrakr', w.remaining > 100 ? 'ok' : 'bad', w.remaining + ' of ' + w.limit + ' requests left today');
+      else if (w) line('WeTrakr', w.ok ? 'ok' : 'bad', w.ok ? 'Connected' : 'Not answering');
+      $('statusCard').hidden = !ul.children.length;
+    } catch {
+      $('statusCard').hidden = true;
+    }
+  }
+
+  // ---- share a template --------------------------------------------------------
+  $('shareGo').onclick = async () => {
+    $('shareGo').disabled = true;
+    try {
+      const d = await post('/api/template/create', { id: profileId, code: editCode, imports: $('shareImports').checked, usernames: $('shareUsers').checked });
+      $('shareLink').textContent = d.link; $('shareLinks').hidden = false;
+      $('shareCopy').onclick = async (e) => { e.preventDefault(); try { await navigator.clipboard.writeText(d.link); toast('Link copied'); } catch { toast('Select the link and copy it', true); } };
+      toast('Link ready. It reflects your saved settings.');
+    } catch (e) { toast(e.message, true); }
+    $('shareGo').disabled = false;
+  };
+  if (BUILD.template && !profileId) $('templateNote').hidden = false;
+
   // ---- send to Nuvio (official Nuvio API, called from this page only) ---------
   const NUVIO = 'https://api.nuvio.tv';
   const NKEY = 'sb_publishable_1Clq8rlTVACkdcZuqr6_AD__xUUC_EN';
@@ -869,8 +1161,10 @@ window.__start = (CFG, EDIT_CODE) => {
     if (exact && !old.length) {
       $('nvState').textContent = shared + 'Your permanent link is already installed in this profile. Saved changes reach Nuvio by themselves; close and reopen Nuvio to see them.';
       $('nvPush').textContent = 'Installed ✓';
+      $('nvColl').hidden = false;
       return;
     }
+    $('nvColl').hidden = true;
     $('nvState').textContent = shared + (old.length
       ? 'An older Anime Catalogs link is installed here. It will be replaced by your permanent link, in the same place. Your ' + others + ' as they are.'
       : "Anime Catalogs will be added at the end of this profile's addons. Your " + others + ' as they are.');
@@ -901,12 +1195,53 @@ window.__start = (CFG, EDIT_CODE) => {
       if (!after.some((r) => baseUrlOf(r.url) === baseUrlOf(manifestUrl))) throw new Error('Nuvio did not keep the addon. Try again.');
       $('nvState').textContent = 'Done. Anime Catalogs is in this profile with ' + (after.length - 1) + (after.length === 2 ? ' other addon.' : ' other addons.') + ' Close Nuvio completely and open it again to see your rows.';
       $('nvPush').textContent = 'Installed ✓';
+      $('nvColl').hidden = false;
     } catch (e) {
       $('nvState').textContent = '';
       $('nvErr2').textContent = e.message;
       $('nvPush').disabled = false;
     }
   }
+  // Anime collection: one folder per row (from the saved manifest), in your order.
+  const EMOJI = [[/new episode/i, '🆕'], [/coming|upcoming|next season/i, '⏳'], [/movie/i, '🎬'], [/because you watched/i, '💡'], [/watching/i, '▶️'], [/plan/i, '📌'],
+    [/trend/i, '🔥'], [/season/i, '🌸'], [/top|best|rated/i, '⭐'], [/popular/i, '👑'], [/ghibli/i, '🍃'], [/movie/i, '🎬'], [/isekai/i, '🌀'], [/romance/i, '💗'], [/torbox/i, '📦']];
+  const emojiFor = (name) => (EMOJI.find(([re]) => re.test(name)) || [0, '📺'])[1];
+  async function nvCollection() {
+    const st = $('nvCollState');
+    st.hidden = false; st.textContent = 'Building the collection…';
+    $('nvCollGo').disabled = true;
+    try {
+      const pick = nv.profiles.find((p) => String(p.profile_index) === String(store.get('ac-nuvio-profile'))) || nv.profiles[0];
+      const pidx = pick.profile_index;
+      const m = await (await fetch(manifestUrl, { cache: 'no-store' })).json();
+      const rows = (m.catalogs || []).filter((c) => !(c.extra || []).some((e) => e.isRequired)).slice(0, Number($('nvFolders').value));
+      if (!rows.length) throw new Error('Your saved settings have no rows yet.');
+      const base = manifestUrl.replace(/[/]manifest[.]json$/, '');
+      const covers = await Promise.all(rows.map(async (c) => {
+        try {
+          const d = await (await fetch(base + '/catalog/' + encodeURIComponent(c.type) + '/' + encodeURIComponent(c.id) + '.json')).json();
+          const first = (d.metas || []).find((x) => x.poster);
+          return first ? first.poster : null;
+        } catch { return null; }
+      }));
+      const folders = rows.map((c, i) => ({
+        id: 'ac-' + c.type + '-' + c.id, title: c.name, coverEmoji: emojiFor(c.name), coverImageUrl: covers[i] || undefined,
+        tileShape: 'poster', hideTitle: false, catalogSources: [{ addonId: m.id, type: c.type, catalogId: c.id }],
+      }));
+      const coll = { id: 'anime-catalogs', title: 'Anime', pinToTop: $('nvPin').checked, viewMode: 'TABBED_GRID', showAllTab: false, folders };
+      const pulled = (await nvFetch('/rest/v1/rpc/sync_pull_collections', { method: 'POST', body: JSON.stringify({ p_profile_id: pidx }) })) || [];
+      const existing = (pulled[0] && Array.isArray(pulled[0].collections_json)) ? pulled[0].collections_json : [];
+      const had = existing.some((x) => x.id === 'anime-catalogs');
+      const list = had ? existing.map((x) => (x.id === 'anime-catalogs' ? coll : x)) : (coll.pinToTop ? [coll, ...existing] : [...existing, coll]);
+      await nvFetch('/rest/v1/rpc/sync_push_collections', { method: 'POST', body: JSON.stringify({ p_profile_id: pidx, p_collections_json: list }) });
+      st.textContent = (had ? 'Collection updated' : 'Collection created') + ' with ' + folders.length + ' folders' + ((n) => (n === 1 ? ', next to your other collection' : n > 1 ? ', next to your ' + n + ' other collections' : ''))(existing.length - (had ? 1 : 0)) + '. Close Nuvio completely and reopen it.';
+      $('nvCollGo').textContent = 'Update collection';
+    } catch (e) {
+      st.textContent = 'Could not create the collection: ' + e.message;
+    }
+    $('nvCollGo').disabled = false;
+  }
+  $('nvCollGo').onclick = nvCollection;
   $('nuvioBtn').onclick = openNuvio;
   $('nvCancel').onclick = () => { $('nuvioBox').hidden = true; };
   $('nvClose').onclick = () => { $('nuvioBox').hidden = true; };
@@ -1006,7 +1341,7 @@ window.__start = (CFG, EDIT_CODE) => {
     $('simklPin').hidden = true;
     refreshSimklButtons(); renderCats(); update(); runCheck('simkl'); runCheck('byw');
   };
-  document.querySelectorAll('input[name=idMode], input[name=titleLang], #showAdult, #provideMeta, #extTiles, #torboxStreams, #mdblistAnimeOnly').forEach((el) => el.addEventListener('change', update));
+  document.querySelectorAll('input[name=idMode], input[name=titleLang], #showAdult, #provideMeta, #extTiles, #torboxStreams, #mdblistAnimeOnly, #hideSeen, #hideKids, #minScore').forEach((el) => el.addEventListener('change', update));
 
   $('copyUrl').onclick = async (e) => {
     if (e) e.preventDefault();
@@ -1287,6 +1622,7 @@ window.__start = (CFG, EDIT_CODE) => {
   renderAddons();
   savedSnap = profileId ? JSON.stringify(collect()) : '';
   refreshInstall();
+  setTimeout(loadStatus, 1500);
   if (profileId && store.get('ac-new-code') === editCode) { try { localStorage.removeItem('ac-new-code'); } catch {} showCodeBox(); }
 };
 </script>

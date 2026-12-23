@@ -23,12 +23,12 @@ const FIELDS = `
 const PAGE_QUERY = `
 query ($page: Int, $perPage: Int, $sort: [MediaSort], $season: MediaSeason, $seasonYear: Int,
        $status: MediaStatus, $formats: [MediaFormat], $genre: String, $search: String,
-       $isAdult: Boolean, $ids: [Int], $startBefore: FuzzyDateInt, $minPopularity: Int) {
+       $isAdult: Boolean, $ids: [Int], $startBefore: FuzzyDateInt, $minPopularity: Int, $tags: [String]) {
   Page(page: $page, perPage: $perPage) {
     pageInfo { hasNextPage }
     media(type: ANIME, sort: $sort, season: $season, seasonYear: $seasonYear, status: $status,
           format_in: $formats, genre: $genre, search: $search, isAdult: $isAdult, id_in: $ids,
-          startDate_lesser: $startBefore, popularity_greater: $minPopularity) {
+          startDate_lesser: $startBefore, popularity_greater: $minPopularity, tag_in: $tags) {
       ${FIELDS}
     }
   }
@@ -205,6 +205,30 @@ export async function anilistCatalog(key, { genre, search }, cfg, page = 0) {
       return { items: [], done: true };
   }
   return { items: media.map((m) => toItem(m, cfg)), done };
+}
+
+// Rows made with the row builder. spec: { type, genre, tag, sort, when, year }
+export const BUILDER_TAGS = [
+  'Isekai', 'Reincarnation', 'Time Travel', 'Iyashikei', 'Cute Girls Doing Cute Things', 'School', 'Super Power',
+  'Magic', 'Shounen', 'Seinen', 'Shoujo', 'Josei', 'Martial Arts', 'Military', 'Survival', 'Vampire', 'Villainess',
+  'Love Triangle', 'Harem', 'Female Protagonist', 'Anti-Hero', 'Revenge', 'Tragedy', 'Gore', 'Cyberpunk', 'Space',
+  'Post-Apocalyptic', 'Dungeon', 'Video Games', 'Idol', 'Band', 'Cooking', 'Workplace', 'Detective', 'Samurai',
+  'Ninja', 'Mythology', 'Historical', 'Kaiju', 'Ghost', 'Demons', 'Gods', 'Primarily Adult Cast', 'Coming of Age',
+];
+export async function anilistCustom(spec, cfg, page = 0) {
+  const vars = cfg.showAdult ? {} : { isAdult: false };
+  vars.formats = spec.type === 'movie' ? MOVIE_FORMATS : SERIES_FORMATS;
+  if (spec.genre) vars.genre = spec.genre;
+  if (spec.tag) vars.tags = [spec.tag];
+  const s = spec.when === 'season' ? currentSeason() : spec.when === 'next' ? nextSeason() : null;
+  if (s) { vars.season = s.season; vars.seasonYear = s.year; }
+  if (spec.when === 'year' && spec.year) vars.seasonYear = spec.year;
+  if (spec.sort === 'popular') vars.sort = ['POPULARITY_DESC'];
+  else if (spec.sort === 'score') { vars.sort = ['SCORE_DESC']; if (!s && spec.when !== 'year') vars.minPopularity = 3000; }
+  else if (spec.sort === 'newest') { vars.sort = ['START_DATE_DESC']; vars.startBefore = todayFuzzy(); if (!s) vars.minPopularity = 500; }
+  else vars.sort = ['TRENDING_DESC', 'POPULARITY_DESC'];
+  const media = await fetchPage(vars, page + 1, cfg.anilistToken);
+  return { items: media.map((m) => toItem(m, cfg)), done: media.length < PAGE_SIZE };
 }
 
 // Batch metadata lookup by AniList IDs (used to enrich TVDB results).

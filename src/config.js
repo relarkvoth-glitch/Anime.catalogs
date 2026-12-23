@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { ANILIST_GENRES } from './providers/anilist.js';
+import { ANILIST_GENRES, BUILDER_TAGS } from './providers/anilist.js';
 import { SIMKL_GENRES } from './providers/simkl.js';
 import { isExternalId, validManifestUrl, externalManifestCatalogs, addonTag, MAX_IMPORTS } from './providers/external.js';
 import { META_ID_PREFIXES } from './providers/meta.js';
@@ -54,6 +54,8 @@ export function meetsNeeds(cat, cfg) {
 
 // Every catalog the addon can expose. `on` = enabled by default.
 export const CATALOGS = [
+  { id: 'mine.new', provider: 'mine', key: 'new', type: 'series', name: 'New episodes', extra: [skip], on: true, needs: ANY_HISTORY },
+  { id: 'mine.soon', provider: 'mine', key: 'soon', type: 'series', name: 'Coming this week', extra: [skip], on: false, needs: ANY_HISTORY },
   { id: 'byw.1', provider: 'byw', key: '1', type: 'series', name: 'Because you watched (1)', extra: [skip], on: true, needs: ANY_HISTORY },
   { id: 'byw.2', provider: 'byw', key: '2', type: 'series', name: 'Because you watched (2)', extra: [skip], on: true, needs: ANY_HISTORY },
   { id: 'byw.3', provider: 'byw', key: '3', type: 'series', name: 'Because you watched (3)', extra: [skip], on: true, needs: ANY_HISTORY },
@@ -132,6 +134,26 @@ export function normalizeConfig(raw = {}) {
       .map((l) => ({ ref: String(l.ref), name: String(l.name || l.ref).slice(0, 80), media: l.media === 'movie' ? 'movie' : l.media === 'show' ? 'show' : 'mixed' }));
   }
   const mdbRefs = new Set((cfg.mdblistLists || []).map((l) => `mdb~${l.ref}`));
+  // Rows made with the row builder.
+  if (Array.isArray(raw.customRows)) {
+    const rows = [];
+    for (const r of raw.customRows.slice(0, 30)) {
+      if (!r || !/^cr~[a-z0-9]{6,12}$/.test(String(r.id || ''))) continue;
+      const year = Number(r.year);
+      rows.push({
+        id: r.id,
+        name: String(r.name || 'My row').slice(0, 60),
+        type: r.type === 'movie' ? 'movie' : 'series',
+        genre: ANILIST_GENRES.includes(r.genre) ? r.genre : undefined,
+        tag: BUILDER_TAGS.includes(r.tag) ? r.tag : undefined,
+        sort: ['trending', 'popular', 'score', 'newest'].includes(r.sort) ? r.sort : 'trending',
+        when: ['any', 'season', 'next', 'year'].includes(r.when) ? r.when : 'any',
+        year: r.when === 'year' && year >= 1960 && year <= 2100 ? year : undefined,
+      });
+    }
+    if (rows.length) cfg.customRows = rows;
+  }
+  const customIds = new Set((cfg.customRows || []).map((r) => r.id));
   // Imported addons: a list (older settings had a single extUrl).
   const extUrls = [];
   for (const u of [raw.extUrl, ...(Array.isArray(raw.extUrls) ? raw.extUrls : [])]) {
@@ -146,7 +168,7 @@ export function normalizeConfig(raw = {}) {
       .filter((id) => typeof id === 'string')
       // Old single-import ids ("x~type~id") belong to the first imported addon.
       .map((id) => (id.startsWith('x~') && extUrls[0] ? `x.${addonTag(extUrls[0])}~${id.slice(2)}` : id))
-      .filter((id) => known.has(id) || (isExternalId(id) && tags.has(id.slice(2, 8))) || mdbRefs.has(id))
+      .filter((id) => known.has(id) || (isExternalId(id) && tags.has(id.slice(2, 8))) || mdbRefs.has(id) || customIds.has(id))
       .slice(0, 300);
   }
   if (raw.idMode === 'kitsu') cfg.idMode = 'kitsu';
@@ -156,6 +178,11 @@ export function normalizeConfig(raw = {}) {
   cfg.extTiles = raw.extTiles !== false;
   cfg.torboxStreams = raw.torboxStreams !== false;
   cfg.mdblistAnimeOnly = raw.mdblistAnimeOnly !== false;
+  // Row filters (discovery rows only; your own lists are never filtered).
+  cfg.hideSeen = raw.hideSeen === true;
+  cfg.hideKids = raw.hideKids === true;
+  const minScore = Number(raw.minScore);
+  cfg.minScore = minScore >= 1 && minScore <= 9 ? Math.round(minScore * 2) / 2 : 0;
   for (const f of SECRET_FIELDS) {
     if (typeof raw[f] === 'string' && raw[f].trim()) cfg[f] = raw[f].trim().slice(0, 2000);
   }
@@ -222,7 +249,8 @@ export async function buildManifest(cfg, baseUrl) {
       { id: `mdb~${l.ref}`, type: l.media === 'movie' ? 'movie' : 'series', name: l.name, extra: [{ name: 'skip', isRequired: false }] },
     ]),
   );
-  const catalogs = cfg.catalogs.map((id) => builtIn.get(id) || extByKey.get(id) || mdbById.get(id)).filter(Boolean);
+  const customById = new Map((cfg.customRows || []).map((r) => [r.id, { id: r.id, type: r.type, name: r.name, extra: [{ name: 'skip', isRequired: false }] }]));
+  const catalogs = cfg.catalogs.map((id) => builtIn.get(id) || extByKey.get(id) || mdbById.get(id) || customById.get(id)).filter(Boolean);
   // Filter-only catalogs kept for collection tiles go last (never shown as rows).
   for (const [key, c] of extByKey) if (!cfg.catalogs.includes(key)) catalogs.push(c);
   const types = [...new Set(['series', 'movie', ...catalogs.map((c) => c.type)])];

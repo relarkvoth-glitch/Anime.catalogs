@@ -203,3 +203,15 @@ export async function externalCatalog(manifestUrl, type, remoteId, extraStr) {
     throw err;
   }
 }
+
+// For the status card: is the addon answering right now? (cached 5 minutes)
+export function addonUp(manifestUrl) {
+  return memo(`ext:up:${manifestUrl}`, 5 * 60e3, async () => {
+    try {
+      const m = await fetchJson(manifestUrl, { timeout: 8000 });
+      return { up: true, name: m.name || new URL(manifestUrl).hostname };
+    } catch (err) {
+      return { up: false, name: new URL(manifestUrl).hostname, error: err.status ? `error ${err.status}` : 'no answer' };
+    }
+  });
+}

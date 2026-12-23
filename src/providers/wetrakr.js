@@ -185,3 +185,30 @@ export async function verifyWetrakr(cfg) {
     return { ok: false, message: err.status === 401 ? 'WeTrakr sign-in expired. Tap Connect WeTrakr again' : `WeTrakr did not answer (${err.status || err.message})` };
   }
 }
+
+// Your lists by status, for filters and "New episodes": [{ status, media }].
+// At most 3 pages of 100 per status, cached 15 minutes, to stay well inside
+// WeTrakr's daily allowance.
+export async function wetrakrLists(cfg, statuses) {
+  return memo(`wt:lists:${cfg.wetrakrConn.slice(-10)}:${statuses.join(',')}`, 15 * 60e3, async () => {
+    const out = [];
+    for (const status of statuses) {
+      for (let page = 1; page <= 3; page++) {
+        const arr = await authed(cfg, `/sync/tracking/${status}/all?page=${page}&limit=100`);
+        const list = Array.isArray(arr) ? arr : [];
+        for (const e of list) out.push({ status, media: e.show || e.movie || e });
+        if (list.length < 100) break;
+      }
+    }
+    return out;
+  });
+}
+
+// Requests left today, from WeTrakr's quota headers (one request).
+export async function wetrakrQuota(cfg) {
+  if (!wetrakrAvailable() || !cfg.wetrakrConn) return null;
+  const token = await accessFor(cfg.wetrakrConn);
+  const res = await fetch(`${API}/account/settings`, { headers: { ...baseHeaders(), Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10000) });
+  const n = (h) => (res.headers.get(h) != null ? Number(res.headers.get(h)) : null);
+  return { ok: res.ok, remaining: n('x-quota-remaining'), limit: n('x-quota-limit'), reset: res.headers.get('x-quota-reset') };
+}

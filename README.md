@@ -118,3 +118,12 @@ The "Other addons" card takes up to six catalog addons. Each picked catalog is s
 
 The settings page can add the addon to a Nuvio profile through Nuvio's public API (https://api.nuvio.tv, documented at nuvio.tv/docs/server-api). It runs in the browser only: the email and password go from the page to Nuvio, and only Nuvio's refresh token is kept in the browser's local storage. The page reads the profile's addon list, replaces any older Anime Catalogs link in place (or appends the permanent link), and pushes the full list back with `sync_push_addons`, keeping every other addon's name, order and on/off state.
 
+## Rows for you, filters and sharing
+
+- **New episodes** and **Coming this week** (`mine.new`, `mine.soon`): shows on your Watching lists (Simkl, WeTrakr, AniList, MAL, combined through the id mapping) checked against AniList's airing schedule: aired in the last 14 days, or airing in the next 7.
+- **Row builder**: rows stored in `customRows` (`cr~…` ids) and served from AniList with genre, tag, sort and season or year.
+- **Filters** (`hideSeen`, `minScore` on a 0–10 scale, `hideKids`): applied to discovery rows, built-in and imported, never to your own lists. "Seen" means completed or dropped on any connected list; scores and the Kids tag come from AniList.
+- **Row previews** (`POST /api/preview`), **status** (`POST /api/status`: imported addons answering, last backup, WeTrakr quota headers) and **templates** (`POST /api/template/create`, opened with `/configure?t=<id>`; no keys or accounts, optional imported addons and usernames).
+- **Anime collection in Nuvio**: the Send to Nuvio window can write a collection (`sync_push_collections`) with one folder per row, keeping the profile's other collections.
+- Saved-settings links get short CDN caching (5 minutes) so changes reach the apps quickly.
+

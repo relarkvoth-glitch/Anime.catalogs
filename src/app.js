@@ -19,8 +19,13 @@ import { deviceStart, devicePoll } from './simkl-auth.js';
 import { renderConfigure } from './configure-page.js';
 import { ICON_180, ICON_512 } from './icons.js';
 import { profileIdOf, loadProfile, createProfile, readProfileForEdit, saveProfile } from './profiles.js';
-import { isExternalId, parseExternalId, externalCatalog, findExternal, listRemoteCatalogs, validManifestUrl } from './providers/external.js';
+import { isExternalId, parseExternalId, externalCatalog, findExternal, listRemoteCatalogs, validManifestUrl, addonUp } from './providers/external.js';
 import { LOGO_SVG } from './logo.js';
+import { mineCatalog, filterMask, filtersOn, idsOfMetaId } from './personal.js';
+import { anilistCustom } from './providers/anilist.js';
+import { wetrakrQuota } from './providers/wetrakr.js';
+import { loadBackup } from './backup.js';
+import { saveTemplate, loadTemplate } from './profiles.js';
 
 const PROVIDERS = {
   anilist: anilistCatalog,
@@ -32,11 +37,23 @@ const PROVIDERS = {
   torbox: torboxCatalog,
   wetrakr: wetrakrCatalog,
   mdblist: mdblistCatalog,
+  mine: mineCatalog,
+  custom: (key, extra, cfg, page) => {
+    const spec = (cfg.customRows || []).find((r) => r.id === key);
+    return spec ? anilistCustom(spec, cfg, page) : { items: [], done: true };
+  },
 };
 const USER_LIST_KEYS = new Set(['watching', 'planning', 'plan_to_watch', 'plantowatch']);
+// Your own lists and history-based rows: never filtered, cached briefly.
+const isPersonal = (def) =>
+  USER_LIST_KEYS.has(def.key) || ['byw', 'torbox', 'mdblist', 'mine'].includes(def.provider) || ['watchlist', 'recent', 'hold'].includes(def.key);
 
 function send(res, status, body, headers = {}) {
   const isString = typeof body === 'string' || Buffer.isBuffer(body);
+  // Saved-settings links (/p.<id>/…) can change at any time: keep CDN copies short.
+  if (res.shortCache && headers['Cache-Control']) {
+    headers = { ...headers, 'Cache-Control': headers['Cache-Control'].replace(/s-maxage=\d+/, (m) => (Number(m.split('=')[1]) > 300 ? 's-maxage=300' : m)).replace(/,\s*stale-while-revalidate=\d+/, '') };
+  }
   res.writeHead(status, {
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Headers': '*',
@@ -108,9 +125,10 @@ async function collect(def, extra, cfg) {
   for (let page = 0; page < MAX_PAGES && out.length < want; page++) {
     const { items, done } = await PROVIDERS[def.provider](def.key, extra, cfg, page);
     const ids = await mapLimit(items, 8, (it) => resolveId(it.ids, cfg.idMode));
+    const keep = isPersonal(def) ? null : await filterMask(items, cfg);
     items.forEach((it, i) => {
       const id = ids[i];
-      if (!id || seen.has(id)) return;
+      if (!id || seen.has(id) || (keep && !keep[i])) return;
       seen.add(id);
       out.push(toMeta(it, id));
     });
@@ -147,13 +165,19 @@ async function handleExternal(res, rawCfg, type, id, extraStr) {
   // stand-in can answer, and only when tiles are kept working.
   if (!found && !(rawCfg.extTiles && nativeFor(remoteId))) return empty();
   const extra = parseExtra(extraStr);
+  // Row filters apply to imported rows too.
+  const filtered = async (metas) => {
+    if (!filtersOn(rawCfg)) return metas;
+    const keep = await filterMask(metas.map((m) => ({ ids: idsOfMetaId(m.id) || {}, genres: m.genres })), effectiveConfig(rawCfg));
+    return metas.filter((_, i) => keep[i]);
+  };
   const good = { 'Cache-Control': 'public, max-age=900, s-maxage=900, stale-while-revalidate=43200' };
   const short = { 'Cache-Control': 'public, max-age=300, s-maxage=300' };
 
   // 1. live
   if (cat) try {
     const metas = await externalCatalog(manifestUrl, remoteType, remoteId, extraStr);
-    if (metas.length || extra.skip) return send(res, 200, { metas }, good);
+    if (metas.length || extra.skip) return send(res, 200, { metas: await filtered(metas) }, good);
   } catch (err) {
     console.error(`[ext ${id}] live failed:`, err.message);
   }
@@ -163,7 +187,7 @@ async function handleExternal(res, rawCfg, type, id, extraStr) {
     try {
       const cfg = effectiveConfig(rawCfg);
       const metas = await collect(native, nativeExtra(extra, native.provider), cfg);
-      if (metas.length || extra.skip) return send(res, 200, { metas }, short);
+      if (metas.length || extra.skip) return send(res, 200, { metas: await filtered(metas) }, short);
     } catch (err) {
       console.error(`[ext ${id}] native failed:`, err.message);
     }
@@ -171,7 +195,7 @@ async function handleExternal(res, rawCfg, type, id, extraStr) {
   // 3. saved copy (first page only)
   if (!extra.skip) {
     const saved = await backupCatalog(manifestUrl, remoteType, remoteId);
-    if (saved?.length) return send(res, 200, { metas: saved }, short);
+    if (saved?.length) return send(res, 200, { metas: await filtered(saved) }, short);
   }
   return send(res, 200, { metas: [] }, { 'Cache-Control': 'public, max-age=60' });
 }
@@ -190,6 +214,16 @@ async function handleCatalog(res, rawCfg, type, id, extraStr) {
       return send(res, 200, { metas: [] }, { 'Cache-Control': 'public, max-age=60' });
     }
   }
+  if (id.startsWith('cr~')) {
+    if (!rawCfg.catalogs.includes(id) || !(rawCfg.customRows || []).some((r) => r.id === id)) return send(res, 200, { metas: [] }, { 'Cache-Control': 'public, max-age=300' });
+    try {
+      const metas = await collect({ provider: 'custom', key: id }, parseExtra(extraStr), effectiveConfig(rawCfg));
+      return send(res, 200, { metas }, { 'Cache-Control': 'public, max-age=900, s-maxage=1800' });
+    } catch (err) {
+      console.error(`[${id}]`, err.message);
+      return send(res, 200, { metas: [] }, { 'Cache-Control': 'public, max-age=60' });
+    }
+  }
   if (!BUILT_IN_IDS.has(id)) return handleExternal(res, rawCfg, type, id, extraStr);
   const cfg = effectiveConfig(rawCfg);
   const def = activeCatalogs(cfg).find((c) => c.id === id && c.type === type);
@@ -197,7 +231,7 @@ async function handleCatalog(res, rawCfg, type, id, extraStr) {
   const extra = parseExtra(extraStr);
   try {
     const metas = await collect(def, extra, cfg);
-    const personal = USER_LIST_KEYS.has(def.key) || ['byw', 'torbox', 'mdblist'].includes(def.provider) || ['watchlist', 'recent', 'hold'].includes(def.key);
+    const personal = isPersonal(def);
     const cache = personal
       ? 'public, max-age=120, s-maxage=300'
       : 'public, max-age=900, s-maxage=1800, stale-while-revalidate=43200';
@@ -251,6 +285,41 @@ export async function handle(req, res) {
         return send(res, err.status || 500, { error: err.status ? err.message : 'Could not save right now. Try again in a minute.' }, { 'Cache-Control': 'no-store' });
       }
       return send(res, 404, { error: 'Not found' });
+    }
+    // Row preview on the configure page (uses the unsaved settings sent along).
+    if (path === '/api/preview' && req.method === 'POST') {
+      const body = await readBody(req);
+      const cfg = normalizeConfig(body.config || {});
+      const id = String(body.id || '');
+      if (!cfg.catalogs.includes(id)) cfg.catalogs = [...cfg.catalogs, id];
+      const def = CATALOGS.find((c) => c.id === id);
+      const type = def ? def.type : String(body.type || 'series');
+      const out = await new Promise((resolve) => {
+        const fake = { writeHead() {}, end(b) { try { resolve(JSON.parse(b)); } catch { resolve({ metas: [] }); } } };
+        handleCatalog(fake, cfg, type, id, '').catch(() => resolve({ metas: [] }));
+      });
+      const metas = (out.metas || []).slice(0, 12).map((m) => ({ name: m.name, poster: m.poster, releaseInfo: m.releaseInfo }));
+      return send(res, 200, { metas }, { 'Cache-Control': 'no-store' });
+    }
+    // Status card on Home.
+    if (path === '/api/status' && req.method === 'POST') {
+      const cfg = effectiveConfig(normalizeConfig((await readBody(req)).config || {}));
+      const imports = await Promise.all((cfg.extUrls || []).map(async (u) => {
+        const [st, backup] = await Promise.all([addonUp(u), loadBackup(u).catch(() => null)]);
+        return { ...st, backupAt: backup?.savedAt || null };
+      }));
+      const wetrakr = cfg.wetrakrConn ? await wetrakrQuota(cfg).catch(() => null) : null;
+      return send(res, 200, { imports, wetrakr }, { 'Cache-Control': 'no-store' });
+    }
+    // Share a template of your settings (no keys, no accounts).
+    if (path === '/api/template/create' && req.method === 'POST') {
+      const body = await readBody(req);
+      try {
+        const { tid } = await saveTemplate(String(body.id || ''), body.code, { imports: body.imports === true, usernames: body.usernames === true });
+        return send(res, 200, { link: `${baseUrl(req)}/configure?t=${tid}` }, { 'Cache-Control': 'no-store' });
+      } catch (err) {
+        return send(res, err.status || 500, { error: err.status ? err.message : 'Could not make the link right now' }, { 'Cache-Control': 'no-store' });
+      }
     }
     if (path === '/api/encode' && req.method === 'POST') {
       const cfg = normalizeConfig(await readBody(req));
@@ -420,13 +489,19 @@ export async function handle(req, res) {
     const [, cfgSeg, route, type, id, extra] = m;
 
     const pid = profileIdOf(cfgSeg);
+    if (pid) res.shortCache = true;
     if (route === 'configure') {
       // Saved settings are loaded by the page itself once the edit code is known.
       let cfg = DEFAULT_CONFIG;
+      let template = false;
       if (cfgSeg && !pid) {
         try { cfg = decodeConfig(cfgSeg); } catch { cfg = normalizeConfig({}); }
       }
-      const html = renderConfigure({ catalogs: CATALOGS, cfg, encrypted: !!process.env.CONFIG_SECRET, server: serverKeyFlags(), profile: pid ? { id: pid } : null });
+      if (!cfgSeg && url.searchParams.get('t')) {
+        const t = await loadTemplate(url.searchParams.get('t')).catch(() => null);
+        if (t) { cfg = t; template = true; }
+      }
+      const html = renderConfigure({ catalogs: CATALOGS, cfg, encrypted: !!process.env.CONFIG_SECRET, server: serverKeyFlags(), profile: pid ? { id: pid } : null, template });
       return send(res, 200, html, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
     }
 

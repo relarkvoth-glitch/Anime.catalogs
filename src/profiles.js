@@ -71,3 +71,34 @@ export async function saveProfile(id, code, rawCfg) {
   await writeRaw(id, { ...record, cfg: encodeConfig(normalizeConfig(rawCfg)), version, updated: new Date().toISOString() });
   return { version };
 }
+
+// ---- Templates: a copy of your rows and preferences without keys or accounts ----
+// Made from saved settings (edit code needed), opened with /configure?t=<id>.
+const TEMPLATE_FIELDS = ['catalogs', 'idMode', 'titleLang', 'showAdult', 'provideMeta', 'extTiles', 'torboxStreams',
+  'mdblistAnimeOnly', 'mdblistLists', 'customRows', 'hideSeen', 'hideKids', 'minScore'];
+const TEMPLATE_RE = /^[A-Za-z0-9_-]{10}$/;
+
+export async function saveTemplate(id, code, { imports = false, usernames = false } = {}) {
+  const cfg = await readProfileForEdit(id, code);
+  const out = {};
+  for (const f of TEMPLATE_FIELDS) if (cfg[f] !== undefined) out[f] = cfg[f];
+  if (imports && cfg.extUrls) out.extUrls = cfg.extUrls;
+  if (usernames) {
+    if (cfg.anilistUser) out.anilistUser = cfg.anilistUser;
+    if (cfg.malUser) out.malUser = cfg.malUser;
+  }
+  const tid = crypto.randomBytes(8).toString('base64url').slice(0, 10);
+  await put(`templates/${tid}.json`, JSON.stringify({ cfg: encodeConfig(normalizeConfig(out)), created: new Date().toISOString() }), {
+    access: 'private', addRandomSuffix: false, allowOverwrite: false, contentType: 'application/json',
+  });
+  return { tid };
+}
+
+export async function loadTemplate(tid) {
+  if (!TEMPLATE_RE.test(String(tid || ''))) return null;
+  return memo(`tpl:${tid}`, 10 * 60e3, async () => {
+    const res = await get(`templates/${tid}.json`, { access: 'private', useCache: false }).catch(() => null);
+    if (!res || res.statusCode !== 200 || !res.stream) return null;
+    return decodeConfig(JSON.parse(await new Response(res.stream).text()).cfg);
+  });
+}
