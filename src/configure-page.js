@@ -23,79 +23,126 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {} }) {
 <link rel="icon" href="/logo.svg">
 <style>
   :root {
-    --bg: #0f0d16; --panel: #18151f; --line: #2a2534; --text: #ece9f3; --muted: #9a93aa;
-    --accent: #ff5c8a; --accent2: #ffd166; --ok: #5bd19a; --warn: #f0a35b;
+    --bg: #0b0a10; --panel: #15131c; --panel2: #1c1925; --line: #2a2634; --text: #f1eef7; --muted: #9b94ab;
+    --accent: #ff5c8a; --accent2: #ffd166; --ok: #5bd19a; --bad: #ff7b7b;
     font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
-  body { margin: 0; background: var(--bg); color: var(--text); line-height: 1.45; }
-  main { max-width: 860px; margin: 0 auto; padding: 32px 20px 80px; }
-  header { display: flex; gap: 16px; align-items: center; margin-bottom: 8px; }
-  header img { width: 56px; height: 56px; }
-  h1 { margin: 0; font-size: 28px; letter-spacing: -0.02em; }
-  .lede { color: var(--muted); margin: 4px 0 28px; }
-  h2 { font-size: 15px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 36px 0 12px; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 14px; }
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
-  .card h3 { margin: 0 0 2px; font-size: 17px; display: flex; justify-content: space-between; align-items: baseline; }
-  .card h3 a { font-size: 12px; font-weight: 500; color: var(--accent2); text-decoration: none; }
-  .card p.hint { margin: 0 0 12px; color: var(--muted); font-size: 13px; }
-  label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
-  input[type=text], input[type=password] {
-    width: 100%; padding: 10px 12px; border-radius: 9px; border: 1px solid var(--line);
-    background: #110f18; color: var(--text); font: inherit; font-size: 14px;
+  body { margin: 0; background: var(--bg); color: var(--text); line-height: 1.45; -webkit-tap-highlight-color: transparent; }
+  main { max-width: 640px; margin: 0 auto; padding: 28px 16px 40px; }
+  header { display: flex; gap: 14px; align-items: center; }
+  header img { width: 48px; height: 48px; }
+  h1 { margin: 0; font-size: 26px; letter-spacing: -0.02em; }
+  .lede { color: var(--muted); margin: 10px 0 8px; font-size: 14px; }
+  h2 { font-size: 15px; letter-spacing: .06em; color: #c9c3d6; margin: 34px 0 4px 6px; display: flex; gap: 8px; align-items: baseline; }
+  h2 .count { font-size: 12px; color: var(--muted); letter-spacing: 0; font-weight: 500; }
+  .sub { color: var(--muted); font-size: 13px; margin: 0 0 12px 6px; }
+  a { color: var(--accent2); }
+
+  /* Account cards */
+  .stack { display: grid; gap: 12px; }
+  details.acct { border-radius: 26px; overflow: hidden; background: var(--panel); border: 1px solid rgba(255,255,255,.08); }
+  details.acct > summary { list-style: none; cursor: pointer; position: relative; min-height: 112px; padding: 22px 64px 20px 24px;
+    background: linear-gradient(110deg, var(--g1), var(--g2)); display: flex; flex-direction: column; justify-content: center; overflow: hidden; }
+  details.acct > summary::-webkit-details-marker { display: none; }
+  .acct-name { font-size: 30px; font-weight: 800; letter-spacing: -0.03em; line-height: 1; color: #fff; position: relative; z-index: 1; }
+  .acct-name small { font-size: 12px; font-weight: 600; letter-spacing: .02em; vertical-align: top; opacity: .7; margin-left: 4px; }
+  .acct-status { margin-top: 10px; font-size: 15px; color: rgba(255,255,255,.88); display: flex; gap: 8px; align-items: center; position: relative; z-index: 1; }
+  .acct-status .dot { width: 8px; height: 8px; border-radius: 50%; background: rgba(255,255,255,.45); flex: none; }
+  .acct-status.ok .dot { background: var(--ok); box-shadow: 0 0 0 3px rgba(91,209,154,.25); }
+  .acct-status.bad .dot { background: var(--bad); box-shadow: 0 0 0 3px rgba(255,123,123,.25); }
+  .acct-status.busy .dot { animation: pulse 1s infinite alternate; }
+  .acct-status .txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  @keyframes pulse { to { opacity: .2; } }
+  .mark { position: absolute; right: 52px; top: 50%; transform: translateY(-50%); font-size: 92px; font-weight: 900; letter-spacing: -0.06em;
+    color: rgba(255,255,255,.07); line-height: 1; pointer-events: none; }
+  .chev { position: absolute; right: 26px; top: 50%; width: 12px; height: 12px; margin-top: -9px; border-right: 2.5px solid #fff; border-bottom: 2.5px solid #fff;
+    transform: rotate(45deg); transition: transform .2s; opacity: .9; }
+  details.acct[open] .chev { transform: rotate(-135deg); margin-top: -3px; }
+  .acct-body { padding: 18px 22px 22px; }
+  .acct-body p.hint { margin: 0 0 12px; color: var(--muted); font-size: 13px; }
+
+  label { display: block; font-size: 13px; color: var(--muted); margin: 12px 0 5px; }
+  label.tick { display: flex; gap: 10px; align-items: center; color: var(--text); font-size: 14px; margin: 14px 0 0; }
+  input[type=text], input[type=password], input[type=search] {
+    width: 100%; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line);
+    background: #0f0e15; color: var(--text); font: inherit; font-size: 16px;
   }
   input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
   .row { display: flex; gap: 8px; align-items: center; }
   button, .btn {
-    appearance: none; border: 0; border-radius: 9px; padding: 10px 16px; font: inherit; font-weight: 600;
-    cursor: pointer; background: #2a2534; color: var(--text); text-decoration: none; display: inline-block; white-space: nowrap;
+    appearance: none; border: 0; border-radius: 12px; padding: 11px 16px; font: inherit; font-weight: 600; font-size: 14px;
+    cursor: pointer; background: #2a2634; color: var(--text); text-decoration: none; display: inline-block; white-space: nowrap; text-align: center;
   }
   button.primary, .btn.primary { background: var(--accent); color: #1a0a10; }
-  button.small { padding: 6px 10px; font-size: 13px; }
+  button.small { padding: 8px 12px; font-size: 13px; }
   button:disabled { opacity: .4; cursor: default; }
-  .pin { margin-top: 10px; font-size: 13px; color: var(--muted); }
-  .pin code { font-size: 20px; color: var(--accent2); letter-spacing: .12em; }
-  .cat-group { margin-bottom: 14px; }
-  .cat-group h4 { margin: 0 0 6px; font-size: 13px; color: var(--muted); font-weight: 600; }
-  ul.cats { list-style: none; margin: 0; padding: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; }
-  ul.cats li { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-top: 1px solid var(--line); }
-  ul.cats li:first-child { border-top: 0; }
-  ul.cats li .name { flex: 1; }
-  ul.cats li .type { font-size: 12px; color: var(--muted); width: 48px; }
-  ul.cats li .need { font-size: 12px; color: var(--warn); }
-  ul.cats li.locked .name { color: var(--muted); }
-  ul.cats li .move button { padding: 4px 8px; background: transparent; color: var(--muted); }
-  ul.cats li .move button:hover { color: var(--text); }
-  input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--accent); }
-  .opts { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
-  .opt label { display: flex; gap: 8px; align-items: center; color: var(--text); font-size: 14px; margin: 6px 0; }
-  .opt .title { font-weight: 600; margin-bottom: 4px; }
-  .opt .sub { color: var(--muted); font-size: 12px; }
-  .install { position: sticky; bottom: 0; margin-top: 32px; background: linear-gradient(transparent, var(--bg) 30%); padding-top: 24px; }
-  .install .bar { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
-  .install .url { margin-top: 12px; font-family: ui-monospace, Menlo, monospace; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .note { font-size: 12px; color: var(--warn); margin-top: 8px; }
-  @media (max-width: 560px) {
-    .install { padding-top: 12px; }
-    .install .bar { padding: 10px 12px; }
-    .install .bar .row { flex-wrap: nowrap !important; }
-    .install .bar button, .install .bar .btn { padding: 9px 11px; font-size: 13px; }
-    #installWeb { display: none !important; }
-    .install .url { margin-top: 8px; }
-  }
-  .check { display: none; margin-top: 10px; font-size: 13px; line-height: 1.35; padding: 8px 10px; border-radius: 8px; background: #110f18; }
+  .pin { margin-top: 12px; font-size: 13px; color: var(--muted); background: #0f0e15; border-radius: 12px; padding: 12px; }
+  .pin code { font-size: 22px; color: var(--accent2); letter-spacing: .14em; }
+  .check { display: none; margin-top: 12px; font-size: 13px; line-height: 1.35; padding: 9px 11px; border-radius: 10px; background: #0f0e15; }
   .check.show { display: flex; gap: 8px; align-items: flex-start; }
   .check .icon { font-weight: 700; flex: none; }
-  .check.ok { color: var(--ok); }
-  .check.bad { color: #ff7b7b; }
-  .check.busy, .check.info { color: var(--muted); }
-  details { margin-top: 12px; font-size: 13px; }
-  details summary { color: var(--accent2); cursor: pointer; }
-  details input { margin-top: 6px; }
-  .opt-tag { font-size: 11px; font-weight: 600; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; margin-left: 6px; }
-  .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--ok); color: #062; padding: 8px 14px; border-radius: 8px; font-weight: 600; opacity: 0; transition: opacity .2s; }
+  .check.ok { color: var(--ok); } .check.bad { color: var(--bad); } .check.busy, .check.info { color: var(--muted); }
+  details.more { margin-top: 14px; font-size: 13px; }
+  details.more summary { color: var(--accent2); cursor: pointer; }
+  details.more input { margin-top: 8px; }
+  input[type=checkbox], input[type=radio] { width: 20px; height: 20px; accent-color: var(--accent); flex: none; margin: 0; }
+
+  /* Your rows */
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 20px; }
+  ul.rows { list-style: none; margin: 0; padding: 0; }
+  ul.rows li { display: flex; align-items: center; gap: 4px; padding: 9px 6px 9px 10px; border-top: 1px solid var(--line); }
+  ul.rows li:first-child { border-top: 0; }
+  ul.rows .num { width: 22px; margin-right: 6px; color: var(--muted); font-size: 12px; text-align: right; flex: none; }
+  ul.rows .info { flex: 1; min-width: 0; }
+  ul.rows .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  ul.rows .meta { font-size: 12px; color: var(--muted); margin-top: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  ul.rows .meta .warn { color: #f0a35b; display: block; white-space: normal; }
+  ul.rows li.idle .name { color: var(--muted); }
+  .iconbtn { background: transparent; color: var(--muted); padding: 9px 8px; font-size: 14px; border-radius: 10px; }
+  .iconbtn:hover:not(:disabled) { color: var(--text); background: #221f2c; }
+  .empty { padding: 18px; color: var(--muted); font-size: 14px; text-align: center; }
+
+  /* Add rows */
+  .lib-search { margin-bottom: 10px; }
+  details.group { border-top: 1px solid var(--line); }
+  details.group:first-child { border-top: 0; }
+  details.group > summary { list-style: none; cursor: pointer; padding: 14px 16px; display: flex; align-items: center; gap: 10px; }
+  details.group > summary::-webkit-details-marker { display: none; }
+  details.group > summary .swatch { width: 12px; height: 12px; border-radius: 4px; background: linear-gradient(135deg, var(--g1), var(--g2)); flex: none; }
+  details.group > summary .gname { flex: 1; font-weight: 600; }
+  details.group > summary .gcount { font-size: 12px; color: var(--muted); }
+  details.group > summary .gchev { width: 8px; height: 8px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg); transition: transform .2s; margin-left: 4px; }
+  details.group[open] > summary .gchev { transform: rotate(-135deg); }
+  ul.lib { list-style: none; margin: 0; padding: 0 0 8px; }
+  ul.lib li { display: flex; align-items: center; gap: 12px; padding: 9px 16px 9px 38px; }
+  ul.lib li .name { flex: 1; min-width: 0; }
+  ul.lib li .name .t { font-size: 12px; color: var(--muted); margin-left: 6px; }
+  ul.lib li .need { display: block; font-size: 12px; color: #f0a35b; }
+  ul.lib li.locked .name > span:first-child { color: var(--muted); }
+  .addbtn { width: 34px; height: 34px; padding: 0; border-radius: 50%; font-size: 20px; line-height: 34px; background: #2a2634; flex: none; }
+  .addbtn.on { background: var(--ok); color: #062; font-size: 16px; }
+  .setup { padding: 7px 12px; font-size: 12px; background: transparent; border: 1px solid var(--line); color: var(--accent2); }
+
+  /* Options */
+  details.panel > summary { list-style: none; cursor: pointer; padding: 16px 18px; font-weight: 600; display: flex; justify-content: space-between; }
+  details.panel > summary::-webkit-details-marker { display: none; }
+  details.panel > summary::after { content: ""; width: 8px; height: 8px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg); margin-top: 4px; transition: transform .2s; }
+  details.panel[open] > summary::after { transform: rotate(-135deg); margin-top: 8px; }
+  .opts { padding: 0 18px 18px; display: grid; gap: 18px; }
+  .opt .title { font-weight: 600; margin-bottom: 2px; }
+  .opt label { display: flex; gap: 10px; align-items: center; color: var(--text); font-size: 14px; margin: 8px 0; }
+  .opt .sub { margin: 4px 0 0; }
+
+  .install { position: sticky; bottom: 0; z-index: 20; margin-top: 28px; padding: 18px 0 12px; background: linear-gradient(transparent, var(--bg) 35%); }
+  .install .bar { background: var(--panel2); border: 1px solid var(--line); border-radius: 20px; padding: 10px; box-shadow: 0 10px 40px rgba(0,0,0,.5); }
+  .install .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .install .foot { display: flex; gap: 10px; align-items: baseline; margin-top: 8px; padding: 0 4px; }
+  .install .url { flex: 1; min-width: 0; font-family: ui-monospace, Menlo, monospace; font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .install .more-links { font-size: 12px; flex: none; }
+  .note { font-size: 12px; color: #f0a35b; margin: 8px 4px 0; }
+  .toast { position: fixed; left: 50%; bottom: 120px; transform: translateX(-50%); background: var(--ok); color: #062; padding: 9px 16px; border-radius: 10px; font-weight: 600; opacity: 0; transition: opacity .2s; pointer-events: none; }
   .toast.show { opacity: 1; }
 </style>
 </head>
@@ -103,162 +150,188 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {} }) {
 <main>
   <header>
     <img src="/logo.svg" alt="">
-    <div>
-      <h1>Anime Catalogs</h1>
-    </div>
+    <h1>Anime Catalogs</h1>
   </header>
-  <p class="lede">Anime-only catalogs for Stremio and Nuvio. Everything works without API keys: type your usernames to add your own lists, and each source shows a check line so you know it works.</p>
+  <p class="lede">Anime-only rows for Stremio and Nuvio. Nothing here is required: public rows work as they are. Connect an account to add your own lists, pick your rows, then install.</p>
 
-  <h2>Your accounts</h2>
-  <div class="grid">
-    <section class="card">
-      <h3>AniList</h3>
-      <p class="hint">Type your username. No key needed; your list must be public.</p>
-      <label for="anilistUser">Username</label>
-      <input type="text" id="anilistUser" autocomplete="off" autocapitalize="off" spellcheck="false">
-      <div class="check" id="check-anilist"></div>
-      <details>
-        <summary>Private list?</summary>
-        <p class="hint">Paste an AniList access token instead (<a href="https://anilist.co/settings/developer" target="_blank" rel="noopener">how to get one</a>).</p>
-        <input type="password" id="anilistToken" autocomplete="off" placeholder="Access token">
-      </details>
-    </section>
-
-    <section class="card">
-      <h3>MyAnimeList</h3>
-      <p class="hint">Type your username. No key needed; your list must be public.</p>
-      <label for="malUser">Username</label>
-      <input type="text" id="malUser" autocomplete="off" autocapitalize="off" spellcheck="false">
-      <div class="check" id="check-mal"></div>
-      <details>
-        <summary>Use your own API key (optional)</summary>
-        <p class="hint">Not needed. With a <a href="https://myanimelist.net/apiconfig" target="_blank" rel="noopener">MAL Client ID</a> the official API is used, with the keyless route as backup.</p>
-        <input type="password" id="malClientId" autocomplete="off" placeholder="Client ID">
-      </details>
-    </section>
-
-    <section class="card">
-      <h3>Simkl</h3>
-      <p class="hint">Trending works without an account. Connect to add your Watching and Plan to Watch lists.</p>
-      <div class="row">
-        <button type="button" class="primary" id="simklLogin">Connect Simkl</button>
-        <button type="button" id="simklLogout" hidden>Disconnect</button>
+  <h2>Accounts</h2>
+  <p class="sub">Tap a card to connect it or change its settings.</p>
+  <div class="stack">
+    <details class="acct" id="card-anilist" style="--g1:#0f2a44;--g2:#02a9ff">
+      <summary><div class="acct-name">AniList</div><div class="acct-status" id="status-anilist"><span class="dot"></span><span class="txt">Not connected</span></div><span class="mark">AL</span><span class="chev"></span></summary>
+      <div class="acct-body">
+        <p class="hint">Type your username. No key needed; your list must be public.</p>
+        <label for="anilistUser">Username</label>
+        <input type="text" id="anilistUser" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <div class="check" id="check-anilist"></div>
+        <details class="more">
+          <summary>Private list?</summary>
+          <p class="hint">Paste an AniList access token instead (<a href="https://anilist.co/settings/developer" target="_blank" rel="noopener">how to get one</a>).</p>
+          <input type="password" id="anilistToken" autocomplete="off" placeholder="Access token">
+        </details>
       </div>
-      <input type="hidden" id="simklToken">
-      <input type="hidden" id="simklRefresh">
-      <div class="pin" id="simklPin" hidden></div>
-      <div class="check" id="check-simkl"></div>
-      <details id="simklAppBox">
-        <summary>Use your own Simkl app</summary>
-        <p class="hint">Only needed if Connect asks for it. Create one at <a href="https://simkl.com/settings/developer/new/" target="_blank" rel="noopener">simkl.com</a> and paste its Client ID.</p>
-        <input type="password" id="simklClientId" autocomplete="off" placeholder="Client ID">
-      </details>
-    </section>
+    </details>
 
-    <section class="card">
-      <h3>TVDB <span class="opt-tag">optional</span></h3>
-      <p class="hint" id="tvdbHint">Adds TVDB's anime rankings. Needs an <a href="https://thetvdb.com/api-information" target="_blank" rel="noopener">API key</a>; TVDB has no account to link.</p>
-      <div id="tvdbFields">
-        <label for="tvdbKey">API key</label>
-        <input type="password" id="tvdbKey" autocomplete="off">
-        <label for="tvdbPin">Subscriber PIN (only for user-supported keys)</label>
-        <input type="password" id="tvdbPin" autocomplete="off">
+    <details class="acct" id="card-mal" style="--g1:#1d3170;--g2:#2e51a2">
+      <summary><div class="acct-name">MyAnimeList</div><div class="acct-status" id="status-mal"><span class="dot"></span><span class="txt">Not connected</span></div><span class="mark">MAL</span><span class="chev"></span></summary>
+      <div class="acct-body">
+        <p class="hint">Type your username. No key needed; your list must be public.</p>
+        <label for="malUser">Username</label>
+        <input type="text" id="malUser" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <div class="check" id="check-mal"></div>
+        <details class="more">
+          <summary>Use your own API key</summary>
+          <p class="hint">Not needed. With a <a href="https://myanimelist.net/apiconfig" target="_blank" rel="noopener">MAL Client ID</a> the official API is used, with the keyless route as backup.</p>
+          <input type="password" id="malClientId" autocomplete="off" placeholder="Client ID">
+        </details>
       </div>
-      <div class="check" id="check-tvdb"></div>
-    </section>
+    </details>
 
-    <section class="card">
-      <h3>WeTrakr</h3>
-      <p class="hint" id="traktHint">Popular and top rated anime work without an account. Connect to add your Watching, Plan to Watch, Recently Watched and On Hold lists (anime only).</p>
-      <div class="row">
-        <button type="button" class="primary" id="traktLogin">Connect WeTrakr</button>
-        <button type="button" id="traktLogout" hidden>Disconnect</button>
+    <details class="acct" id="card-simkl" style="--g1:#101010;--g2:#2b2b2b">
+      <summary><div class="acct-name">SIMKL</div><div class="acct-status" id="status-simkl"><span class="dot"></span><span class="txt">Not connected</span></div><span class="mark">S</span><span class="chev"></span></summary>
+      <div class="acct-body">
+        <p class="hint">Trending works without an account. Connect to add your Watching and Plan to Watch lists. Nuvio syncs your history to Simkl, so this also feeds "Because you watched".</p>
+        <div class="row">
+          <button type="button" class="primary" id="simklLogin">Connect Simkl</button>
+          <button type="button" id="simklLogout" hidden>Disconnect</button>
+        </div>
+        <input type="hidden" id="simklToken">
+        <input type="hidden" id="simklRefresh">
+        <div class="pin" id="simklPin" hidden></div>
+        <div class="check" id="check-simkl"></div>
+        <details class="more" id="simklAppBox">
+          <summary>Use your own Simkl app</summary>
+          <p class="hint">Only needed if Connect asks for it. Create one at <a href="https://simkl.com/settings/developer/new/" target="_blank" rel="noopener">simkl.com</a> and paste its Client ID.</p>
+          <input type="password" id="simklClientId" autocomplete="off" placeholder="Client ID">
+        </details>
       </div>
-      <input type="hidden" id="wetrakrConn">
-      <div class="pin" id="traktPin" hidden></div>
-      <div class="check" id="check-wetrakr"></div>
-    </section>
+    </details>
 
-    <section class="card">
-      <h3>MDBList <span class="opt-tag">optional</span></h3>
-      <p class="hint">Your MDBList lists and watchlist as rows, plus any public list. Key: <a href="https://mdblist.com/preferences/" target="_blank" rel="noopener">mdblist.com/preferences</a> → API key.</p>
-      <label for="mdblistKey">API key</label>
-      <input type="password" id="mdblistKey" autocomplete="off">
-      <div class="row" style="margin-top:8px">
-        <button type="button" class="small" id="mdbLoad">Load my lists</button>
+    <details class="acct" id="card-wetrakr" style="--g1:#4c1d95;--g2:#0ea5a4">
+      <summary><div class="acct-name">WeTrakr</div><div class="acct-status" id="status-wetrakr"><span class="dot"></span><span class="txt">Not connected</span></div><span class="mark">W</span><span class="chev"></span></summary>
+      <div class="acct-body">
+        <p class="hint" id="traktHint">Popular and top rated anime work without an account. Connect to add your Watching, Plan to Watch, Recently Watched and On Hold lists (anime only).</p>
+        <div class="row">
+          <button type="button" class="primary" id="traktLogin">Connect WeTrakr</button>
+          <button type="button" id="traktLogout" hidden>Disconnect</button>
+        </div>
+        <input type="hidden" id="wetrakrConn">
+        <div class="pin" id="traktPin" hidden></div>
+        <div class="check" id="check-wetrakr"></div>
       </div>
-      <label for="mdbUrl">Add a public list (its mdblist.com link)</label>
-      <div class="row">
-        <input type="text" id="mdbUrl" autocomplete="off" placeholder="https://mdblist.com/lists/user/list-name">
-        <button type="button" class="small" id="mdbAdd">Add</button>
-      </div>
-      <label style="display:flex;gap:8px;align-items:center;color:var(--text);margin-top:12px"><input type="checkbox" id="mdblistAnimeOnly"> Keep only anime from these lists</label>
-      <div class="check" id="check-mdblist"></div>
-      <div class="pin" id="mdbStatus" hidden></div>
-    </section>
+    </details>
 
-    <section class="card">
-      <h3>TorBox <span class="opt-tag">optional</span></h3>
-      <p class="hint">Plays what is already in your TorBox library: when you open an episode, matching files from your downloads are offered. Nothing is searched for or added. Key: <a href="https://torbox.app/settings" target="_blank" rel="noopener">torbox.app/settings</a> → API key.</p>
-      <label for="torboxKey">API key</label>
-      <input type="password" id="torboxKey" autocomplete="off">
-      <label style="display:flex;gap:8px;align-items:center;color:var(--text);margin-top:12px"><input type="checkbox" id="torboxStreams"> Offer my TorBox files when I open an episode</label>
-      <div class="check" id="check-torbox"></div>
-    </section>
-
-    <section class="card">
-      <h3>Import from another addon</h3>
-      <p class="hint">Paste the manifest link of another catalog addon, for example your Xperience addon, then tap Load. Its anime catalogs are ticked for you.</p>
-      <label for="extUrl">Addon link (ends in /manifest.json)</label>
-      <div class="row">
-        <input type="password" id="extUrl" autocomplete="off">
-        <button type="button" class="small" id="extLoad">Load</button>
+    <details class="acct" id="card-mdblist" style="--g1:#1e3a6e;--g2:#3a6db0">
+      <summary><div class="acct-name">MDBList</div><div class="acct-status" id="status-mdblist"><span class="dot"></span><span class="txt">Not connected</span></div><span class="mark">M</span><span class="chev"></span></summary>
+      <div class="acct-body">
+        <p class="hint">Your MDBList lists and watchlist as rows, plus any public list. Key: <a href="https://mdblist.com/preferences/" target="_blank" rel="noopener">mdblist.com/preferences</a>, API key.</p>
+        <label for="mdblistKey">API key</label>
+        <input type="password" id="mdblistKey" autocomplete="off">
+        <div class="check" id="check-mdblist"></div>
+        <div class="row" style="margin-top:12px">
+          <button type="button" class="small" id="mdbLoad">Load my lists</button>
+        </div>
+        <label for="mdbUrl">Add a public list (its mdblist.com link)</label>
+        <div class="row">
+          <input type="text" id="mdbUrl" autocomplete="off" placeholder="https://mdblist.com/lists/user/list-name">
+          <button type="button" class="small" id="mdbAdd">Add</button>
+        </div>
+        <label class="tick"><input type="checkbox" id="mdblistAnimeOnly"> Keep only anime from these lists</label>
+        <div class="pin" id="mdbStatus" hidden></div>
       </div>
-      <label style="display:flex;gap:8px;align-items:center;color:var(--text);margin-top:12px"><input type="checkbox" id="extTiles"> Keep its collection tiles working</label>
-      <p class="hint" style="margin:4px 0 0">Also serves the addon's filter-only catalogs (for example Prime Video or Top Rated by genre), so Nuvio collection tiles built on it keep working. They never appear as rows. If the addon goes down, built-in equivalents and a daily saved copy take over.</p>
-      <div class="check" id="check-ext"></div>
-    </section>
+    </details>
   </div>
 
-  <h2>Catalogs</h2>
-  <p class="hint" style="color:var(--muted);font-size:13px;margin-top:-4px">Tick the rows you want. Arrows set the order they appear in the app.</p>
+  <h2>More sources</h2>
+  <p class="sub">Optional extras.</p>
+  <div class="stack">
+    <details class="acct" id="card-torbox" style="--g1:#05140d;--g2:#127a4c">
+      <summary><div class="acct-name">TorBox</div><div class="acct-status" id="status-torbox"><span class="dot"></span><span class="txt">Not connected</span></div><span class="mark">T</span><span class="chev"></span></summary>
+      <div class="acct-body">
+        <p class="hint">Plays what is already in your TorBox library: when you open an episode, matching files from your downloads are offered. Nothing is searched for or added. Key: <a href="https://torbox.app/settings" target="_blank" rel="noopener">torbox.app/settings</a>, API key.</p>
+        <label for="torboxKey">API key</label>
+        <input type="password" id="torboxKey" autocomplete="off">
+        <label class="tick"><input type="checkbox" id="torboxStreams"> Offer my TorBox files when I open an episode</label>
+        <div class="check" id="check-torbox"></div>
+      </div>
+    </details>
+
+    <details class="acct" id="card-tvdb" style="--g1:#123524;--g2:#3c8d5a">
+      <summary><div class="acct-name">TVDB</div><div class="acct-status" id="status-tvdb"><span class="dot"></span><span class="txt">Not connected</span></div><span class="mark">TV</span><span class="chev"></span></summary>
+      <div class="acct-body">
+        <p class="hint" id="tvdbHint">Adds TVDB's anime rankings. Needs an <a href="https://thetvdb.com/api-information" target="_blank" rel="noopener">API key</a>; TVDB has no account to link.</p>
+        <div id="tvdbFields">
+          <label for="tvdbKey">API key</label>
+          <input type="password" id="tvdbKey" autocomplete="off">
+          <label for="tvdbPin">Subscriber PIN (only for user-supported keys)</label>
+          <input type="password" id="tvdbPin" autocomplete="off">
+        </div>
+        <div class="check" id="check-tvdb"></div>
+      </div>
+    </details>
+
+    <details class="acct" id="card-ext" style="--g1:#3a1430;--g2:#b0306a">
+      <summary><div class="acct-name">Another addon</div><div class="acct-status" id="status-ext"><span class="dot"></span><span class="txt">Nothing imported</span></div><span class="mark">+</span><span class="chev"></span></summary>
+      <div class="acct-body">
+        <p class="hint">Paste the manifest link of another catalog addon, for example your Xperience addon, then tap Load. Its anime catalogs are switched on for you.</p>
+        <label for="extUrl">Addon link (ends in /manifest.json)</label>
+        <div class="row">
+          <input type="password" id="extUrl" autocomplete="off">
+          <button type="button" class="small" id="extLoad">Load</button>
+        </div>
+        <label class="tick"><input type="checkbox" id="extTiles"> Keep its collection tiles working</label>
+        <p class="hint" style="margin:6px 0 0">Also serves the addon's filter-only catalogs (for example Prime Video or Top Rated by genre), so Nuvio collection tiles built on it keep working. They never appear as rows. If the addon goes down, built-in equivalents and a daily saved copy take over.</p>
+        <div class="check" id="check-ext"></div>
+      </div>
+    </details>
+  </div>
+
+  <h2>Your rows <span class="count" id="rowCount"></span></h2>
+  <p class="sub">They appear in the app in this order. Use the arrows to move them.</p>
   <div class="check" id="check-byw" style="margin:0 0 10px"></div>
-  <ul class="cats" id="cats"></ul>
+  <div class="panel"><ul class="rows" id="rows"></ul></div>
 
-  <h2>Options</h2>
-  <div class="opts card">
-    <div class="opt">
-      <div class="title">ID format</div>
-      <label><input type="radio" name="idMode" value="imdb"> IMDb, Kitsu as fallback</label>
-      <label><input type="radio" name="idMode" value="kitsu"> Kitsu, IMDb as fallback</label>
-      <div class="sub">IMDb works with Cinemeta out of the box. Kitsu gives anime-style episode numbering and needs the Anime Kitsu addon for details.</div>
+  <h2>Add rows</h2>
+  <p class="sub">Grouped by source. Tap + to add a row to the end of your rows.</p>
+  <input type="search" class="lib-search" id="libSearch" placeholder="Search rows, for example Top Rated" autocomplete="off">
+  <div class="panel" id="lib"></div>
+
+  <h2>Display</h2>
+  <details class="panel">
+    <summary>Titles, IDs and details pages</summary>
+    <div class="opts">
+      <div class="opt">
+        <div class="title">Titles</div>
+        <label><input type="radio" name="titleLang" value="english"> English when available</label>
+        <label><input type="radio" name="titleLang" value="romaji"> Romaji</label>
+      </div>
+      <div class="opt">
+        <div class="title">ID format</div>
+        <label><input type="radio" name="idMode" value="imdb"> IMDb, Kitsu as fallback</label>
+        <label><input type="radio" name="idMode" value="kitsu"> Kitsu, IMDb as fallback</label>
+        <p class="sub">IMDb works with Cinemeta out of the box. Kitsu gives anime-style episode numbering and needs the Anime Kitsu addon for details.</p>
+      </div>
+      <div class="opt">
+        <div class="title">Content</div>
+        <label><input type="checkbox" id="provideMeta"> Provide title details pages</label>
+        <p class="sub">Lets Nuvio and Stremio open every title without Cinemeta or another details addon. Turn it off only if another addon already does this.</p>
+        <label><input type="checkbox" id="showAdult"> Include adult (18+) titles</label>
+      </div>
     </div>
-    <div class="opt">
-      <div class="title">Titles</div>
-      <label><input type="radio" name="titleLang" value="english"> English when available</label>
-      <label><input type="radio" name="titleLang" value="romaji"> Romaji</label>
-    </div>
-    <div class="opt">
-      <div class="title">Content</div>
-      <label><input type="checkbox" id="showAdult"> Include adult (18+) titles</label>
-      <label><input type="checkbox" id="provideMeta"> Provide title details pages</label>
-      <div class="sub">Lets Nuvio and Stremio open every title without Cinemeta or another details addon. Turn it off only if another addon already does this.</div>
-    </div>
-  </div>
+  </details>
 
   <div class="install">
     <div class="bar">
-      <div class="row" style="flex-wrap:wrap">
-        <a class="btn primary" id="installStremio" href="#">Install in Stremio</a>
-        <button type="button" id="copyUrl">Copy addon URL (Nuvio)</button>
-        <a class="btn" id="installWeb" href="#" target="_blank" rel="noopener">Stremio Web</a>
+      <div class="btns">
+        <button type="button" class="primary" id="copyUrl">Copy link for Nuvio</button>
+        <a class="btn" id="installStremio" href="#">Install in Stremio</a>
       </div>
-      <div class="url" id="url">Building your URL…</div>
-      ${encrypted ? '' : '<div class="note">Your keys are stored inside this URL. Treat it like a password and do not share it.</div>'}
+      <div class="foot"><div class="url" id="url">Building your link…</div><a class="more-links" id="installWeb" href="#" target="_blank" rel="noopener">Stremio Web</a></div>
+      ${encrypted ? '' : '<div class="note">Your keys are stored inside this link. Treat it like a password and do not share it.</div>'}
     </div>
   </div>
 </main>
-<div class="toast" id="toast">Copied</div>
+<div class="toast" id="toast">Copied. In Nuvio: Settings, Addons, paste.</div>
 
 <script type="application/json" id="catalogData">${safeJson(cats)}</script>
 <script type="application/json" id="configData">${safeJson(cfg)}</script>
@@ -268,8 +341,8 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {} }) {
   const CATS = JSON.parse(document.getElementById('catalogData').textContent);
   const CFG = JSON.parse(document.getElementById('configData').textContent);
   const SERVER = JSON.parse(document.getElementById('serverData').textContent);
-  const FIELD_LABEL = { malClientId: 'MAL Client ID', malUser: 'MAL username', anilistUser: 'AniList username',
-    anilistToken: 'AniList token', simklClientId: 'Simkl app ID', simklToken: 'Simkl connection', simklRefresh: 'Simkl connection', tvdbKey: 'TVDB key', torboxKey: 'TorBox key', wetrakrConn: 'WeTrakr connection', wetrakrServer: 'WeTrakr set up on the server', mdblistKey: 'MDBList key', extUrl: 'addon link' };
+  const FIELD_LABEL = { malClientId: 'MAL Client ID', malUser: 'your MAL username', anilistUser: 'your AniList username',
+    anilistToken: 'AniList token', simklClientId: 'Simkl app ID', simklToken: 'Simkl connected', simklRefresh: 'Simkl connected', tvdbKey: 'a TVDB key', torboxKey: 'a TorBox key', wetrakrConn: 'WeTrakr connected', wetrakrServer: 'WeTrakr set up on the server', mdblistKey: 'an MDBList key', extUrl: 'an imported addon' };
   const FIELDS = ['anilistUser', 'anilistToken', 'malClientId', 'malUser', 'simklClientId', 'simklToken', 'simklRefresh', 'tvdbKey', 'tvdbPin', 'torboxKey', 'wetrakrConn', 'mdblistKey', 'extUrl'];
   const $ = (id) => document.getElementById(id);
 
@@ -290,36 +363,131 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {} }) {
   const val = (f) => ($(f) ? $(f).value.trim() : '');
   const has = (f) => !!val(f) || !!SERVER[f];
   const meets = (c) => !c.needs || c.needs.some((alt) => alt.every(has));
-  const needText = (c) => 'needs ' + c.needs.map((alt) => alt.map((f) => FIELD_LABEL[f] || f).join(' + ')).join(' or ');
+  const needText = (c) => 'Needs ' + c.needs.map((alt) => alt.filter((f) => f !== 'wetrakrServer').map((f) => FIELD_LABEL[f] || f).join(' + ') || 'server setup').join(' or ');
 
-  function renderCats() {
-    const ul = $('cats');
+  const GROUPS = [
+    ['anilist', 'AniList', '#0f2a44', '#02a9ff'], ['mal', 'MyAnimeList', '#1d3170', '#2e51a2'], ['simkl', 'Simkl', '#101010', '#555'],
+    ['wetrakr', 'WeTrakr', '#4c1d95', '#0ea5a4'], ['byw', 'Because you watched', '#7a2a12', '#ff8a3d'], ['mdblist', 'MDBList', '#1e3a6e', '#3a6db0'],
+    ['mdb', 'MDBList lists', '#1e3a6e', '#3a6db0'], ['torbox', 'TorBox', '#05140d', '#127a4c'], ['tvdb', 'TVDB', '#123524', '#3c8d5a'],
+    ['search', 'Search', '#333', '#777'], ['ext', 'Imported addon', '#3a1430', '#b0306a'],
+  ];
+  const GROUP_NAME = Object.fromEntries(GROUPS.map((g) => [g[0], g[1]]));
+  // Which card to open when a locked row is tapped.
+  const CARD_OF_FIELD = { anilistUser: 'anilist', anilistToken: 'anilist', malUser: 'mal', malClientId: 'mal', simklToken: 'simkl', simklRefresh: 'simkl',
+    simklClientId: 'simkl', tvdbKey: 'tvdb', torboxKey: 'torbox', wetrakrConn: 'wetrakr', wetrakrServer: 'wetrakr', mdblistKey: 'mdblist', extUrl: 'ext' };
+  const typeLabel = (c) => (c.type === 'movie' ? 'Movies' : c.type === 'series' ? 'Series' : c.type);
+  const rowName = (c) => c.name + (c.group === 'search' ? ' (' + (c.type === 'movie' ? 'movies' : 'series') + ')' : '');
+  const sourceName = (c) => (c.group === 'ext' ? (c.source || 'Imported addon') : GROUP_NAME[c.group] || c.group);
+  function openCard(svc) {
+    const card = $('card-' + svc);
+    if (!card) return;
+    card.open = true;
+    card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function renderRows() {
+    const ul = $('rows');
     ul.innerHTML = '';
-    order.forEach((id, idx) => {
+    const mine = order.filter((id) => enabled.has(id) && CATS.some((c) => c.id === id));
+    $('rowCount').textContent = mine.length ? mine.length + ' on' : '';
+    if (!mine.length) {
+      ul.innerHTML = '<li class="empty">No rows yet. Add some below.</li>';
+      return;
+    }
+    mine.forEach((id, idx) => {
       const c = CATS.find((x) => x.id === id);
-      if (!c) return;
-      const li = document.createElement('li');
       const ok = meets(c);
-      if (!ok) li.className = 'locked';
-      li.innerHTML =
-        '<input type="checkbox" ' + (enabled.has(id) ? 'checked' : '') + '>' +
-        '<span class="name"></span>' +
-        (ok ? '' : '<span class="need"></span>') +
-        '<span class="type">' + (c.type === 'movie' ? 'Movies' : c.type === 'series' ? 'Series' : c.type) + '</span>' +
-        '<span class="move"><button type="button" title="Move up">▲</button><button type="button" title="Move down">▼</button></span>';
-      li.querySelector('.name').textContent = c.name +
-        (c.group === 'search' ? ' (' + (c.type === 'movie' ? 'movies' : 'series') + ')' : '') +
-        (c.group === 'ext' ? ' · ' + c.source : '');
-      if (!ok) li.querySelector('.need').textContent = needText(c);
-      li.querySelector('input').onchange = (e) => { e.target.checked ? enabled.add(id) : enabled.delete(id); update(); };
-      const [up, down] = li.querySelectorAll('.move button');
+      const li = document.createElement('li');
+      li.innerHTML = '<span class="num"></span><div class="info"><div class="name"></div><div class="meta"></div></div>' +
+        '<button type="button" class="iconbtn" title="Move up">▲</button><button type="button" class="iconbtn" title="Move down">▼</button>' +
+        '<button type="button" class="iconbtn" title="Remove">✕</button>';
+      li.querySelector('.num').textContent = idx + 1;
+      li.querySelector('.name').textContent = rowName(c);
+      const meta = li.querySelector('.meta');
+      meta.textContent = sourceName(c) + ' · ' + typeLabel(c);
+      if (!ok) { li.className = 'idle'; const w = document.createElement('span'); w.className = 'warn'; w.textContent = 'Not shown yet: ' + needText(c).replace(/^Needs/, 'needs'); meta.appendChild(w); }
+      const [up, down, rm] = li.querySelectorAll('button');
       up.disabled = idx === 0;
-      down.disabled = idx === order.length - 1;
-      up.onclick = () => { [order[idx - 1], order[idx]] = [order[idx], order[idx - 1]]; renderCats(); update(); };
-      down.onclick = () => { [order[idx + 1], order[idx]] = [order[idx], order[idx + 1]]; renderCats(); update(); };
+      down.disabled = idx === mine.length - 1;
+      const swap = (other) => {
+        const i = order.indexOf(id), j = order.indexOf(other);
+        [order[i], order[j]] = [order[j], order[i]];
+        renderAll(); update();
+      };
+      up.onclick = () => swap(mine[idx - 1]);
+      down.onclick = () => swap(mine[idx + 1]);
+      rm.onclick = () => { enabled.delete(id); renderAll(); update(); };
       ul.appendChild(li);
     });
   }
+
+  const openGroups = new Set();
+  function renderLib() {
+    const box = $('lib');
+    const q = $('libSearch').value.trim().toLowerCase();
+    box.innerHTML = '';
+    const keys = [...new Set([...GROUPS.map((g) => g[0]), ...CATS.map((c) => c.group)])];
+    let shown = 0;
+    for (const key of keys) {
+      let items = CATS.filter((c) => c.group === key);
+      if (!items.length) continue;
+      const total = items.length;
+      const onCount = items.filter((c) => enabled.has(c.id)).length;
+      if (q) items = items.filter((c) => rowName(c).toLowerCase().includes(q));
+      if (!items.length) continue;
+      shown++;
+      const g = GROUPS.find((x) => x[0] === key) || [key, key, '#333', '#777'];
+      const det = document.createElement('details');
+      det.className = 'group';
+      det.style.setProperty('--g1', g[2]); det.style.setProperty('--g2', g[3]);
+      det.open = !!q || openGroups.has(key);
+      det.addEventListener('toggle', () => { if (!q) det.open ? openGroups.add(key) : openGroups.delete(key); });
+      det.innerHTML = '<summary><span class="swatch"></span><span class="gname"></span><span class="gcount"></span><span class="gchev"></span></summary><ul class="lib"></ul>';
+      det.querySelector('.gname').textContent = key === 'ext' ? (items[0].source || g[1]) : g[1];
+      det.querySelector('.gcount').textContent = onCount + ' of ' + total + ' on';
+      const ul = det.querySelector('ul');
+      for (const c of items) {
+        const ok = meets(c);
+        const on = enabled.has(c.id);
+        const li = document.createElement('li');
+        if (!ok) li.className = 'locked';
+        li.innerHTML = '<div class="name"><span></span><span class="t"></span></div>';
+        li.querySelector('.name span').textContent = rowName(c);
+        li.querySelector('.t').textContent = typeLabel(c);
+        if (!ok) {
+          const n = document.createElement('span'); n.className = 'need'; n.textContent = needText(c);
+          li.querySelector('.name').appendChild(n);
+        }
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'addbtn' + (on ? ' on' : '');
+        btn.textContent = on ? '✓' : '+';
+        btn.title = on ? 'Remove from your rows' : 'Add to your rows';
+        btn.onclick = () => {
+          if (on) enabled.delete(c.id);
+          else { enabled.add(c.id); order = [...order.filter((x) => x !== c.id && enabled.has(x)), c.id, ...order.filter((x) => x !== c.id && !enabled.has(x))]; }
+          renderAll(); update();
+        };
+        if (!ok) {
+          const field = c.needs[0].find((f) => !has(f));
+          const svc = CARD_OF_FIELD[field];
+          if (svc && !(field === 'wetrakrServer')) {
+            const set = document.createElement('button');
+            set.type = 'button'; set.className = 'setup'; set.textContent = 'Set up';
+            set.onclick = () => openCard(svc);
+            li.appendChild(set);
+          }
+        }
+        li.appendChild(btn);
+        ul.appendChild(li);
+      }
+      box.appendChild(det);
+    }
+    if (!shown) box.innerHTML = '<div class="empty">No row matches "' + q.replace(/[<>&"]/g, '') + '".</div>';
+  }
+  function renderAll() { renderRows(); renderLib(); }
+  const renderCats = renderAll;
+  $('libSearch').addEventListener('input', renderLib);
 
   function collect() {
     const cfg = {
@@ -367,7 +535,18 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {} }) {
     mdblist: ['mdblistKey'],
     byw: ['anilistUser', 'anilistToken', 'malUser', 'simklToken', 'simklRefresh', 'simklClientId', 'wetrakrConn'],
   };
+  function setStatus(svc, state, text) {
+    const el = $('status-' + svc);
+    if (!el) return;
+    el.className = 'acct-status ' + state;
+    el.querySelector('.txt').textContent = text;
+  }
   function showCheck(id, state, message) {
+    const svc = id.replace('check-', '');
+    if (state === 'busy') setStatus(svc, 'busy', 'Checking…');
+    else if (state === 'bad') setStatus(svc, 'bad', message);
+    else if (state === 'info') setStatus(svc, '', svc === 'ext' ? 'Nothing imported' : svc === 'tvdb' && SERVER.tvdbKey ? 'Ready, using the server key' : 'Not connected');
+    else setStatus(svc, 'ok', svc === 'ext' ? message.replace(/^Works\. /, '').split(':')[0] : message.split(/: | · /)[0]);
     const el = $(id);
     el.className = 'check show ' + state;
     const icon = { ok: '✓', bad: '✗', busy: '…', info: 'i' }[state] || '';
@@ -428,7 +607,7 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {} }) {
     try { await navigator.clipboard.writeText(manifestUrl); }
     catch { const t = document.createElement('textarea'); t.value = manifestUrl; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); }
     $('toast').classList.add('show');
-    setTimeout(() => $('toast').classList.remove('show'), 1400);
+    setTimeout(() => $('toast').classList.remove('show'), 2600);
   };
 
   // Simkl PIN login
@@ -632,7 +811,7 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {} }) {
   async function loadExt(fresh) {
     const link = val('extUrl');
     const say = (state, msg) => showCheck('check-ext', state, msg);
-    if (!link) { say('bad', 'Paste the addon link first.'); return; }
+    if (!link) { if (fresh) say('bad', 'Paste the addon link first.'); else setStatus('ext', '', 'Nothing imported'); return; }
     say('busy', 'Loading…');
     try {
       const r = await fetch('/api/remote-catalogs?url=' + encodeURIComponent(link));
