@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { ANILIST_GENRES } from './providers/anilist.js';
 import { SIMKL_GENRES } from './providers/simkl.js';
-import { isExternalId, validManifestUrl, externalManifestCatalogs } from './providers/external.js';
+import { isExternalId, validManifestUrl, externalManifestCatalogs, addonTag, MAX_IMPORTS } from './providers/external.js';
 import { META_ID_PREFIXES } from './providers/meta.js';
 import { bywNames } from './providers/byw.js';
 
@@ -132,13 +132,22 @@ export function normalizeConfig(raw = {}) {
       .map((l) => ({ ref: String(l.ref), name: String(l.name || l.ref).slice(0, 80), media: l.media === 'movie' ? 'movie' : l.media === 'show' ? 'show' : 'mixed' }));
   }
   const mdbRefs = new Set((cfg.mdblistLists || []).map((l) => `mdb~${l.ref}`));
-  const extUrl = raw.extUrl ? validManifestUrl(raw.extUrl) : null;
-  if (extUrl) cfg.extUrl = extUrl;
+  // Imported addons: a list (older settings had a single extUrl).
+  const extUrls = [];
+  for (const u of [raw.extUrl, ...(Array.isArray(raw.extUrls) ? raw.extUrls : [])]) {
+    const v = u ? validManifestUrl(u) : null;
+    if (v && !extUrls.includes(v) && extUrls.length < MAX_IMPORTS) extUrls.push(v);
+  }
+  if (extUrls.length) cfg.extUrls = extUrls;
+  const tags = new Set(extUrls.map(addonTag));
   if (Array.isArray(raw.catalogs)) {
     const known = new Set(CATALOGS.map((c) => c.id));
     cfg.catalogs = raw.catalogs
-      .filter((id) => typeof id === 'string' && (known.has(id) || (extUrl && isExternalId(id)) || mdbRefs.has(id)))
-      .slice(0, 200);
+      .filter((id) => typeof id === 'string')
+      // Old single-import ids ("x~type~id") belong to the first imported addon.
+      .map((id) => (id.startsWith('x~') && extUrls[0] ? `x.${addonTag(extUrls[0])}~${id.slice(2)}` : id))
+      .filter((id) => known.has(id) || (isExternalId(id) && tags.has(id.slice(2, 8))) || mdbRefs.has(id))
+      .slice(0, 300);
   }
   if (raw.idMode === 'kitsu') cfg.idMode = 'kitsu';
   if (raw.titleLang === 'romaji') cfg.titleLang = 'romaji';
@@ -205,7 +214,7 @@ export async function buildManifest(cfg, baseUrl) {
       { id: c.id, type: c.type, name: c.provider === 'byw' ? names[Number(c.key) - 1] : c.name, extra: c.extra },
     ]),
   );
-  const external = await externalManifestCatalogs(cfg.extUrl, cfg.catalogs.filter(isExternalId), cfg.extTiles);
+  const external = await externalManifestCatalogs(cfg.extUrls, cfg.catalogs.filter(isExternalId), cfg.extTiles);
   const extByKey = new Map(external.map(({ key, ...c }) => [key, c]));
   const mdbById = new Map(
     (cfg.mdblistKey ? cfg.mdblistLists || [] : []).map((l) => [

@@ -122,31 +122,36 @@ async function collect(def, extra, cfg) {
 // (AniList / MAL / TMDB), else the last saved copy.
 async function handleExternal(res, rawCfg, type, id, extraStr) {
   const empty = () => send(res, 200, { metas: [] }, { 'Cache-Control': 'public, max-age=300' });
-  if (!rawCfg.extUrl) return empty();
+  const urls = rawCfg.extUrls || [];
+  if (!urls.length) return empty();
   let remoteType = type;
-  let remoteId = id;
+  let requested = id;
   if (isExternalId(id)) {
     // Older manifests used prefixed ids ("x~type~id").
     const parsed = parseExternalId(id);
     if (!parsed) return empty();
-    ({ type: remoteType, remoteId } = parsed);
+    remoteType = parsed.type;
+    requested = parsed.remoteId;
   }
-  let cat;
+  let found = null;
   try {
-    cat = await findExternal(rawCfg.extUrl, remoteType, remoteId, rawCfg.catalogs.filter(isExternalId), rawCfg.extTiles);
+    found = await findExternal(urls, remoteType, requested, rawCfg.catalogs.filter(isExternalId), rawCfg.extTiles);
   } catch (err) {
     console.error(`[ext ${id}]`, err.message);
   }
-  // Catalog not (or no longer) offered by the imported addon: only a native
+  const remoteId = found ? found.remoteId : requested;
+  const manifestUrl = found ? found.manifestUrl : urls[0];
+  const cat = found ? found.cat : null;
+  // Catalog not (or no longer) offered by any imported addon: only a native
   // stand-in can answer, and only when tiles are kept working.
-  if (cat === null && !(rawCfg.extTiles && nativeFor(remoteId))) return empty();
+  if (!found && !(rawCfg.extTiles && nativeFor(remoteId))) return empty();
   const extra = parseExtra(extraStr);
   const good = { 'Cache-Control': 'public, max-age=900, s-maxage=900, stale-while-revalidate=43200' };
   const short = { 'Cache-Control': 'public, max-age=300, s-maxage=300' };
 
   // 1. live
-  if (cat !== null) try {
-    const metas = await externalCatalog(rawCfg.extUrl, remoteType, remoteId, extraStr);
+  if (cat) try {
+    const metas = await externalCatalog(manifestUrl, remoteType, remoteId, extraStr);
     if (metas.length || extra.skip) return send(res, 200, { metas }, good);
   } catch (err) {
     console.error(`[ext ${id}] live failed:`, err.message);
@@ -164,7 +169,7 @@ async function handleExternal(res, rawCfg, type, id, extraStr) {
   }
   // 3. saved copy (first page only)
   if (!extra.skip) {
-    const saved = await backupCatalog(rawCfg.extUrl, remoteType, remoteId);
+    const saved = await backupCatalog(manifestUrl, remoteType, remoteId);
     if (saved?.length) return send(res, 200, { metas: saved }, short);
   }
   return send(res, 200, { metas: [] }, { 'Cache-Control': 'public, max-age=60' });
@@ -243,7 +248,7 @@ export async function handle(req, res) {
       try {
         return send(res, 200, await listRemoteCatalogs(target), { 'Cache-Control': 'no-store' });
       } catch (err) {
-        return send(res, 502, { error: `Could not read that addon (${err.status || err.message})` });
+        return send(res, 502, { error: err.status ? `That addon answered with error ${err.status}. Check the link.` : 'Could not read that addon. Check the link, or try again if the addon is down.' });
       }
     }
     if (path === '/api/cron/backup') {

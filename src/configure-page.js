@@ -142,6 +142,15 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {}, profile
   .install .url { flex: 1; min-width: 0; font-family: ui-monospace, Menlo, monospace; font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .install .more-links { font-size: 12px; flex: none; }
   .note { font-size: 12px; color: #f0a35b; margin: 8px 4px 0; }
+  ul.extlist { list-style: none; margin: 0 0 6px; padding: 0; }
+  ul.extlist li { display: flex; align-items: center; gap: 10px; padding: 10px 4px 10px 12px; background: #0f0e15; border-radius: 12px; margin-bottom: 8px; }
+  ul.extlist .n { flex: 1; min-width: 0; }
+  ul.extlist .n b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  ul.extlist .n span { font-size: 12px; color: var(--muted); }
+  ul.extlist .n span.bad { color: var(--bad); }
+  #nvProfiles label { display: flex; gap: 10px; align-items: center; color: var(--text); font-size: 15px; margin: 0; padding: 10px 12px; background: #0f0e15; border-radius: 12px; margin-bottom: 8px; }
+  #nvProfiles label small { color: var(--muted); font-size: 12px; margin-left: auto; text-align: right; }
+  .swatchdot { width: 14px; height: 14px; border-radius: 50%; flex: none; }
   .install .btns.three { grid-template-columns: 1.2fr 1fr 1fr; }
   .install .btns.one { grid-template-columns: 1fr; }
   .install .foot a { font-size: 12px; flex: none; }
@@ -292,17 +301,18 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {}, profile
     </details>
 
     <details class="acct" id="card-ext" style="--g1:#3a1430;--g2:#b0306a">
-      <summary><div class="acct-name">Another addon</div><div class="acct-status" id="status-ext"><span class="dot"></span><span class="txt">Nothing imported</span></div><span class="mark">+</span><span class="chev"></span></summary>
+      <summary><div class="acct-name">Other addons</div><div class="acct-status" id="status-ext"><span class="dot"></span><span class="txt">Nothing imported</span></div><span class="mark">+</span><span class="chev"></span></summary>
       <div class="acct-body">
-        <p class="hint">Paste the manifest link of another catalog addon, for example your Xperience addon, then tap Load. Its anime catalogs are switched on for you.</p>
+        <p class="hint">Import the catalogs of any other catalog addon, for example Xperience, Cinemeta or an MDBList addon. Paste its manifest link and tap Add. Each addon gets its own group under "Add rows"; anime-looking catalogs are switched on for you.</p>
+        <ul class="extlist" id="extList"></ul>
         <label for="extUrl">Addon link (ends in /manifest.json)</label>
         <div class="row">
-          <input type="password" id="extUrl" autocomplete="off">
-          <button type="button" class="small" id="extLoad">Load</button>
+          <input type="password" id="extUrl" autocomplete="off" placeholder="https://…/manifest.json">
+          <button type="button" class="small" id="extLoad">Add</button>
         </div>
-        <label class="tick"><input type="checkbox" id="extTiles"> Keep its collection tiles working</label>
-        <p class="hint" style="margin:6px 0 0">Also serves the addon's filter-only catalogs (for example Prime Video or Top Rated by genre), so Nuvio collection tiles built on it keep working. They never appear as rows. If the addon goes down, built-in equivalents and a daily saved copy take over.</p>
         <div class="check" id="check-ext"></div>
+        <label class="tick"><input type="checkbox" id="extTiles"> Keep their collection tiles working</label>
+        <p class="hint" style="margin:6px 0 0">Also serves each addon's filter-only catalogs (for example Prime Video or Top Rated by genre), so Nuvio collection tiles built on them keep working. They never appear as rows. If Xperience goes down, built-in equivalents and a daily saved copy take over.</p>
       </div>
     </details>
   </div>
@@ -345,10 +355,10 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {}, profile
     <div class="bar">
       <div class="btns one" id="btns">
         <button type="button" class="primary" id="saveBtn">Save and get my link</button>
-        <button type="button" id="copyUrl" hidden>Copy link</button>
+        <button type="button" id="nuvioBtn" hidden>Nuvio</button>
         <a class="btn" id="installStremio" href="#" hidden>Stremio</a>
       </div>
-      <div class="foot"><div class="url" id="url">Your install link appears here once saved.</div><a id="showCode" href="#" hidden>Edit code</a><a id="installWeb" href="#" target="_blank" rel="noopener" hidden>Web</a></div>
+      <div class="foot"><div class="url" id="url">Your install link appears here once saved.</div><a id="copyUrl" href="#" hidden>Copy</a><a id="showCode" href="#" hidden>Edit code</a><a id="installWeb" href="#" target="_blank" rel="noopener" hidden>Web</a></div>
       ${encrypted ? '' : '<div class="note">Your keys are stored inside this link. Treat it like a password and do not share it.</div>'}
     </div>
   </div>
@@ -359,6 +369,26 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {}, profile
     <p>Your link is saved. Keep this code somewhere safe, for example in your notes or password manager. You need it to change these settings from another phone or browser. Anyone who has it can change your settings.</p>
     <div class="code" id="codeText"></div>
     <div class="row"><button type="button" id="codeCopy">Copy code</button><button type="button" class="primary" id="codeDone">Done</button></div>
+  </div>
+</div>
+<div class="overlay" id="nuvioBox" hidden>
+  <div class="modal">
+    <h3>Send to Nuvio</h3>
+    <div id="nvSignin" hidden>
+      <p>Sign in with your Nuvio account. Your email and password go straight from this page to Nuvio; the addon server never sees them. Only Nuvio's sign-in token is kept on this device, so next time you can send in one tap.</p>
+      <input type="text" id="nvEmail" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="Nuvio email">
+      <input type="password" id="nvPass" autocomplete="current-password" placeholder="Nuvio password" style="margin-top:8px">
+      <div class="err" id="nvErr"></div>
+      <div class="row" style="margin-top:14px"><button type="button" id="nvCancel">Cancel</button><button type="button" class="primary" id="nvGo">Sign in</button></div>
+    </div>
+    <div id="nvMain" hidden>
+      <p id="nvWho"></p>
+      <div id="nvProfiles"></div>
+      <div class="pin" id="nvState">Loading…</div>
+      <div class="err" id="nvErr2"></div>
+      <div class="row" style="margin-top:14px"><button type="button" id="nvClose">Close</button><button type="button" class="primary" id="nvPush" disabled>Add to Nuvio</button></div>
+      <p style="margin:14px 0 0;font-size:12px"><a href="#" id="nvOut">Sign out of Nuvio on this device</a></p>
+    </div>
   </div>
 </div>
 <div class="overlay" id="unlockBox" hidden>
@@ -383,7 +413,7 @@ window.__start = (CFG, EDIT_CODE) => {
   const SERVER = JSON.parse(document.getElementById('serverData').textContent);
   const FIELD_LABEL = { malClientId: 'MAL Client ID', malUser: 'your MAL username', anilistUser: 'your AniList username',
     anilistToken: 'AniList token', simklClientId: 'Simkl app ID', simklToken: 'Simkl connected', simklRefresh: 'Simkl connected', tvdbKey: 'a TVDB key', torboxKey: 'a TorBox key', wetrakrConn: 'WeTrakr connected', wetrakrServer: 'WeTrakr set up on the server', mdblistKey: 'an MDBList key', extUrl: 'an imported addon' };
-  const FIELDS = ['anilistUser', 'anilistToken', 'malClientId', 'malUser', 'simklClientId', 'simklToken', 'simklRefresh', 'tvdbKey', 'tvdbPin', 'torboxKey', 'wetrakrConn', 'mdblistKey', 'extUrl'];
+  const FIELDS = ['anilistUser', 'anilistToken', 'malClientId', 'malUser', 'simklClientId', 'simklToken', 'simklRefresh', 'tvdbKey', 'tvdbPin', 'torboxKey', 'wetrakrConn', 'mdblistKey'];
   const $ = (id) => document.getElementById(id);
 
   // Order: enabled catalogs in saved order first, then the rest.
@@ -417,7 +447,7 @@ window.__start = (CFG, EDIT_CODE) => {
     simklClientId: 'simkl', tvdbKey: 'tvdb', torboxKey: 'torbox', wetrakrConn: 'wetrakr', wetrakrServer: 'wetrakr', mdblistKey: 'mdblist', extUrl: 'ext' };
   const typeLabel = (c) => (c.type === 'movie' ? 'Movies' : c.type === 'series' ? 'Series' : c.type);
   const rowName = (c) => c.name + (c.group === 'search' ? ' (' + (c.type === 'movie' ? 'movies' : 'series') + ')' : '');
-  const sourceName = (c) => (c.group === 'ext' ? (c.source || 'Imported addon') : GROUP_NAME[c.group] || c.group);
+  const sourceName = (c) => (c.group.startsWith('ext') ? (c.source || 'Imported addon') : GROUP_NAME[c.group] || c.group);
   function openCard(svc) {
     const card = $('card-' + svc);
     if (!card) return;
@@ -476,14 +506,14 @@ window.__start = (CFG, EDIT_CODE) => {
       if (q) items = items.filter((c) => rowName(c).toLowerCase().includes(q));
       if (!items.length) continue;
       shown++;
-      const g = GROUPS.find((x) => x[0] === key) || [key, key, '#333', '#777'];
+      const g = GROUPS.find((x) => x[0] === key) || (key.startsWith('ext') ? [key, 'Imported addon', '#3a1430', '#b0306a'] : [key, key, '#333', '#777']);
       const det = document.createElement('details');
       det.className = 'group';
       det.style.setProperty('--g1', g[2]); det.style.setProperty('--g2', g[3]);
       det.open = !!q || openGroups.has(key);
       det.addEventListener('toggle', () => { if (!q) det.open ? openGroups.add(key) : openGroups.delete(key); });
       det.innerHTML = '<summary><span class="swatch"></span><span class="gname"></span><span class="gcount"></span><span class="gchev"></span></summary><ul class="lib"></ul>';
-      det.querySelector('.gname').textContent = key === 'ext' ? (items[0].source || g[1]) : g[1];
+      det.querySelector('.gname').textContent = key.startsWith('ext') ? (items[0].source || g[1]) : g[1];
       det.querySelector('.gcount').textContent = onCount + ' of ' + total + ' on';
       const ul = det.querySelector('ul');
       for (const c of items) {
@@ -531,7 +561,8 @@ window.__start = (CFG, EDIT_CODE) => {
 
   function collect() {
     const cfg = {
-      catalogs: order.filter((id) => enabled.has(id) && CATS.some((c) => c.id === id)),
+      // Imported rows stay picked while their addon is still loading (or briefly down).
+      catalogs: order.filter((id) => enabled.has(id) && (CATS.some((c) => c.id === id) || (id.startsWith('x.') && addons.some((a) => !a.tag || id.startsWith('x.' + a.tag + '~'))))),
       idMode: document.querySelector('input[name=idMode]:checked').value,
       titleLang: document.querySelector('input[name=titleLang]:checked').value,
       showAdult: $('showAdult').checked,
@@ -540,6 +571,7 @@ window.__start = (CFG, EDIT_CODE) => {
       torboxStreams: $('torboxStreams').checked,
       mdblistAnimeOnly: $('mdblistAnimeOnly').checked,
       mdblistLists: CATS.filter((c) => c.group === 'mdb' && enabled.has(c.id)).map((c) => ({ ref: c.ref, name: c.listName, media: c.media })),
+      extUrls: addons.map((a) => a.url),
     };
     for (const f of FIELDS) if (val(f)) cfg[f] = val(f);
     return cfg;
@@ -559,7 +591,7 @@ window.__start = (CFG, EDIT_CODE) => {
     if (profileId) {
       manifestUrl = location.origin + '/p.' + profileId + '/manifest.json';
       $('btns').className = 'btns three';
-      $('copyUrl').hidden = false; $('installStremio').hidden = false; $('installWeb').hidden = false; $('showCode').hidden = !editCode;
+      $('copyUrl').hidden = false; $('nuvioBtn').hidden = false; $('installStremio').hidden = false; $('installWeb').hidden = false; $('showCode').hidden = !editCode;
       $('url').textContent = manifestUrl;
       $('installStremio').href = manifestUrl.replace(/^https?:/, 'stremio:');
       $('installWeb').href = 'https://web.stremio.com/#/addons?addon=' + encodeURIComponent(manifestUrl);
@@ -616,6 +648,149 @@ window.__start = (CFG, EDIT_CODE) => {
       location.href = '/p.' + d.id + '/configure';
     } catch (e) { $('importErr').textContent = e.message; }
   };
+  // ---- send to Nuvio (official Nuvio API, called from this page only) ---------
+  const NUVIO = 'https://api.nuvio.tv';
+  const NKEY = 'sb_publishable_1Clq8rlTVACkdcZuqr6_AD__xUUC_EN';
+  const nv = { access: '', refresh: store.get('ac-nuvio-refresh') || '', email: store.get('ac-nuvio-email') || '', profiles: [], rows: null, target: 0 };
+  const errText = (d, status) => (d && (d.error_description || d.msg || d.message || d.error)) || ('Nuvio answered ' + status);
+  async function nvAuth(body, grant) {
+    const r = await fetch(NUVIO + '/auth/v1/token?grant_type=' + grant, { method: 'POST', headers: { apikey: NKEY, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(errText(d, r.status));
+    nv.access = d.access_token; nv.refresh = d.refresh_token;
+    store.set('ac-nuvio-refresh', nv.refresh);
+    if (d.user && d.user.email) { nv.email = d.user.email; store.set('ac-nuvio-email', nv.email); }
+  }
+  async function nvFetch(path, opts, retried) {
+    if (!nv.access) await nvAuth({ refresh_token: nv.refresh }, 'refresh_token');
+    const r = await fetch(NUVIO + path, Object.assign({}, opts, { headers: { apikey: NKEY, 'Content-Type': 'application/json', Authorization: 'Bearer ' + nv.access } }));
+    if (r.status === 401 && !retried) { nv.access = ''; return nvFetch(path, opts, true); }
+    const text = await r.text();
+    let d = null;
+    try { d = text ? JSON.parse(text) : null; } catch {}
+    if (!r.ok) throw new Error(errText(d, r.status));
+    return d;
+  }
+  function nvSignOut() {
+    nv.access = ''; nv.refresh = ''; nv.rows = null;
+    try { localStorage.removeItem('ac-nuvio-refresh'); } catch {}
+  }
+  const baseUrlOf = (u) => String(u || '').trim().replace(/[/]manifest[.]json$/, '').replace(/[/]$/, '');
+  const isOurs = (u) => baseUrlOf(u).startsWith(location.origin + '/');
+  function nvShow(step) {
+    $('nuvioBox').hidden = false;
+    $('nvSignin').hidden = step !== 'signin';
+    $('nvMain').hidden = step !== 'main';
+  }
+  async function openNuvio() {
+    if (!profileId) { toast('Tap Save first, then send to Nuvio.', true); return; }
+    $('nvErr').textContent = ''; $('nvErr2').textContent = '';
+    if (!nv.refresh) { $('nvEmail').value = nv.email; nvShow('signin'); return; }
+    nvShow('main');
+    await nvLoadProfiles();
+  }
+  async function nvLoadProfiles() {
+    $('nvWho').textContent = 'Signed in as ' + (nv.email || 'your Nuvio account') + '. Pick the profile to add Anime Catalogs to:';
+    $('nvProfiles').innerHTML = '';
+    $('nvState').textContent = 'Loading your profiles…';
+    $('nvPush').disabled = true;
+    try {
+      nv.profiles = ((await nvFetch('/rest/v1/rpc/sync_pull_profiles', { method: 'POST', body: '{}' })) || []).sort((a, b) => a.profile_index - b.profile_index);
+    } catch (e) {
+      if (/expired|invalid|refresh/i.test(e.message)) { nvSignOut(); nvShow('signin'); $('nvErr').textContent = 'Your Nuvio sign-in expired. Sign in again.'; return; }
+      $('nvState').textContent = ''; $('nvErr2').textContent = e.message; return;
+    }
+    if (!nv.profiles.length) nv.profiles = [{ profile_index: 1, name: 'Main', avatar_color_hex: '#888' }];
+    const saved = Number(store.get('ac-nuvio-profile'));
+    const pick = nv.profiles.find((p) => p.profile_index === saved) || nv.profiles.find((p) => /anim/i.test(p.name || '')) || nv.profiles[0];
+    for (const p of nv.profiles) {
+      const l = document.createElement('label');
+      l.innerHTML = '<input type="radio" name="nvProfile"><span class="swatchdot"></span><span class="pn"></span><small></small>';
+      l.querySelector('input').value = p.profile_index;
+      l.querySelector('input').checked = p === pick;
+      l.querySelector('.swatchdot').style.background = p.avatar_color_hex || '#888';
+      l.querySelector('.pn').textContent = p.name || ('Profile ' + p.profile_index);
+      if (p.uses_primary_addons && p.profile_index !== 1) l.querySelector('small').textContent = "uses the main profile's addons";
+      l.querySelector('input').onchange = () => nvInspect(p);
+      $('nvProfiles').appendChild(l);
+    }
+    await nvInspect(pick);
+  }
+  async function nvInspect(p) {
+    store.set('ac-nuvio-profile', String(p.profile_index));
+    nv.target = p.uses_primary_addons ? 1 : p.profile_index;
+    nv.rows = null;
+    $('nvPush').disabled = true;
+    $('nvErr2').textContent = '';
+    $('nvState').textContent = "Reading this profile's addons…";
+    try {
+      nv.rows = (await nvFetch('/rest/v1/addons?select=url,name,enabled,sort_order&profile_id=eq.' + nv.target + '&order=sort_order', { method: 'GET' })) || [];
+    } catch (e) { $('nvState').textContent = ''; $('nvErr2').textContent = e.message; return; }
+    const shared = nv.target !== p.profile_index ? "This profile uses the main profile's addons, so the change goes to the main profile. " : '';
+    const exact = nv.rows.some((r) => baseUrlOf(r.url) === baseUrlOf(manifestUrl));
+    const old = nv.rows.filter((r) => isOurs(r.url) && baseUrlOf(r.url) !== baseUrlOf(manifestUrl));
+    const n = nv.rows.filter((r) => !isOurs(r.url)).length;
+    const others = n === 1 ? '1 other addon stays' : n + ' other addons stay';
+    if (exact && !old.length) {
+      $('nvState').textContent = shared + 'Your permanent link is already installed in this profile. Saved changes reach Nuvio by themselves; close and reopen Nuvio to see them.';
+      $('nvPush').textContent = 'Installed ✓';
+      return;
+    }
+    $('nvState').textContent = shared + (old.length
+      ? 'An older Anime Catalogs link is installed here. It will be replaced by your permanent link, in the same place. Your ' + others + ' as they are.'
+      : "Anime Catalogs will be added at the end of this profile's addons. Your " + others + ' as they are.');
+    $('nvPush').textContent = old.length ? 'Replace in Nuvio' : 'Add to Nuvio';
+    $('nvPush').disabled = false;
+  }
+  async function nvPush() {
+    $('nvPush').disabled = true; $('nvErr2').textContent = '';
+    $('nvState').textContent = 'Sending…';
+    try {
+      // Read again right before writing: the push replaces the whole list.
+      const rows = (await nvFetch('/rest/v1/addons?select=url,name,enabled,sort_order&profile_id=eq.' + nv.target + '&order=sort_order', { method: 'GET' })) || [];
+      const list = [];
+      let placed = false;
+      for (const r of rows) {
+        if (isOurs(r.url)) {
+          if (!placed) { list.push({ url: manifestUrl, name: 'Anime Catalogs', enabled: true }); placed = true; }
+          continue;
+        }
+        const item = { url: r.url, enabled: r.enabled !== false };
+        if (r.name) item.name = r.name;
+        list.push(item);
+      }
+      if (!placed) list.push({ url: manifestUrl, name: 'Anime Catalogs', enabled: true });
+      list.forEach((x, i) => { x.sort_order = i; });
+      await nvFetch('/rest/v1/rpc/sync_push_addons', { method: 'POST', body: JSON.stringify({ p_profile_id: nv.target, p_addons: list }) });
+      const after = (await nvFetch('/rest/v1/addons?select=url&profile_id=eq.' + nv.target, { method: 'GET' })) || [];
+      if (!after.some((r) => baseUrlOf(r.url) === baseUrlOf(manifestUrl))) throw new Error('Nuvio did not keep the addon. Try again.');
+      $('nvState').textContent = 'Done. Anime Catalogs is in this profile with ' + (after.length - 1) + (after.length === 2 ? ' other addon.' : ' other addons.') + ' Close Nuvio completely and open it again to see your rows.';
+      $('nvPush').textContent = 'Installed ✓';
+    } catch (e) {
+      $('nvState').textContent = '';
+      $('nvErr2').textContent = e.message;
+      $('nvPush').disabled = false;
+    }
+  }
+  $('nuvioBtn').onclick = openNuvio;
+  $('nvCancel').onclick = () => { $('nuvioBox').hidden = true; };
+  $('nvClose').onclick = () => { $('nuvioBox').hidden = true; };
+  $('nvPush').onclick = nvPush;
+  $('nvOut').onclick = (e) => { e.preventDefault(); nvSignOut(); $('nvPass').value = ''; nvShow('signin'); };
+  $('nvGo').onclick = async () => {
+    $('nvErr').textContent = '';
+    $('nvGo').disabled = true;
+    try {
+      await nvAuth({ email: $('nvEmail').value.trim(), password: $('nvPass').value }, 'password');
+      $('nvPass').value = '';
+      nvShow('main');
+      await nvLoadProfiles();
+    } catch (e) {
+      $('nvErr').textContent = /invalid/i.test(e.message) ? 'Nuvio did not accept this email and password.' : e.message;
+    }
+    $('nvGo').disabled = false;
+  };
+
   window.addEventListener('beforeunload', (e) => { if (profileId && JSON.stringify(collect()) !== savedSnap) { e.preventDefault(); e.returnValue = ''; } });
 
   // ---- check lines -------------------------------------------------------
@@ -696,7 +871,8 @@ window.__start = (CFG, EDIT_CODE) => {
   };
   document.querySelectorAll('input[name=idMode], input[name=titleLang], #showAdult, #provideMeta, #extTiles, #torboxStreams, #mdblistAnimeOnly').forEach((el) => el.addEventListener('change', update));
 
-  $('copyUrl').onclick = async () => {
+  $('copyUrl').onclick = async (e) => {
+    if (e) e.preventDefault();
     if (!manifestUrl) return;
     try { await navigator.clipboard.writeText(manifestUrl); }
     catch { const t = document.createElement('textarea'); t.value = manifestUrl; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); }
@@ -901,33 +1077,68 @@ window.__start = (CFG, EDIT_CODE) => {
   };
 
   // Import from another addon
-  async function loadExt(fresh) {
-    const link = val('extUrl');
-    const say = (state, msg) => showCheck('check-ext', state, msg);
-    if (!link) { if (fresh) say('bad', 'Paste the addon link first.'); else setStatus('ext', '', 'Nothing imported'); return; }
-    say('busy', 'Loading…');
+  // ---- imported addons ---------------------------------------------------------
+  // [{ url, tag, name, count, state: 'busy' | 'ok' | 'bad', msg }]
+  const addons = [];
+  function renderAddons() {
+    const ul = $('extList');
+    ul.innerHTML = '';
+    for (const a of addons) {
+      const li = document.createElement('li');
+      li.innerHTML = '<div class="n"><b></b><span></span></div><button type="button" class="iconbtn" title="Remove">✕</button>';
+      li.querySelector('b').textContent = a.name || new URL(a.url).hostname;
+      const sub = li.querySelector('span');
+      sub.textContent = a.state === 'busy' ? 'Loading…' : a.state === 'bad' ? 'Not working: ' + a.msg : a.count + ' catalogs, ' + CATS.filter((c) => c.group === 'ext:' + a.tag && enabled.has(c.id)).length + ' on';
+      if (a.state === 'bad') sub.className = 'bad';
+      li.querySelector('button').onclick = () => removeAddon(a);
+      ul.appendChild(li);
+    }
+    const ok = addons.filter((a) => a.state === 'ok');
+    if (!addons.length) setStatus('ext', '', 'Nothing imported');
+    else if (addons.some((a) => a.state === 'bad')) setStatus('ext', 'bad', addons.filter((a) => a.state === 'bad').length + ' not working');
+    else setStatus('ext', ok.length ? 'ok' : 'busy', ok.length ? ok.map((a) => a.name).join(', ') : 'Loading…');
+  }
+  function removeAddon(a) {
+    const i = addons.indexOf(a);
+    if (i >= 0) addons.splice(i, 1);
+    for (let j = CATS.length - 1; j >= 0; j--) if (a.tag && CATS[j].group === 'ext:' + a.tag) { enabled.delete(CATS[j].id); CATS.splice(j, 1); }
+    order = order.filter((id) => CATS.some((c) => c.id === id));
+    renderAddons(); renderAll(); update();
+  }
+  async function loadAddon(a, fresh) {
+    a.state = 'busy'; renderAddons();
     try {
-      const r = await fetch('/api/remote-catalogs?url=' + encodeURIComponent(link));
+      const r = await fetch('/api/remote-catalogs?url=' + encodeURIComponent(a.url));
       const data = await r.json();
       if (!r.ok) throw new Error(data.error || r.status);
-      const oldExt = CATS.filter((c) => c.group === 'ext').map((c) => c.id);
-      const newIds = new Set(data.catalogs.map((c) => c.id));
-      for (const id of oldExt) if (!newIds.has(id)) { enabled.delete(id); }
-      for (let i = CATS.length - 1; i >= 0; i--) if (CATS[i].group === 'ext') CATS.splice(i, 1);
+      a.tag = data.tag; a.name = data.name; a.count = data.catalogs.length; a.state = 'ok';
       for (const c of data.catalogs) {
-        CATS.push({ id: c.id, name: c.name, type: c.type, group: 'ext', source: data.name, needs: [['extUrl']] });
+        if (!CATS.some((x) => x.id === c.id)) CATS.push({ id: c.id, name: c.name, type: c.type, group: 'ext:' + data.tag, source: data.name, needs: null });
         if (!order.includes(c.id)) order.push(c.id);
         if (fresh && c.suggested) enabled.add(c.id);
       }
-      order = order.filter((id) => !id.startsWith('x~') || newIds.has(id));
-      const picked = data.catalogs.filter((c) => enabled.has(c.id)).length;
-      say('ok', 'Works. ' + data.name + ': ' + data.catalogs.length + ' catalogs found, ' + picked + ' ticked in the list below.');
-      renderCats(); update();
+      if (fresh) {
+        const on = data.catalogs.filter((c) => enabled.has(c.id)).length;
+        showCheck('check-ext', 'ok', data.name + ' added: ' + data.catalogs.length + ' catalogs, ' + on + ' switched on. Find them under Add rows.');
+      }
     } catch (e) {
-      say('bad', 'Not working: ' + e.message);
+      a.state = 'bad'; a.msg = e.message;
+      if (fresh) showCheck('check-ext', 'bad', 'Not working: ' + e.message);
     }
+    renderAddons(); renderAll(); update();
   }
-  $('extLoad').onclick = () => loadExt(true);
+  async function addAddon() {
+    const link = val('extUrl').replace(/^stremio:[/][/]/i, 'https://');
+    if (!link) { showCheck('check-ext', 'bad', 'Paste the addon link first.'); return; }
+    if (addons.some((a) => a.url === link)) { showCheck('check-ext', 'bad', 'This addon is already in the list.'); return; }
+    if (addons.length >= 6) { showCheck('check-ext', 'bad', 'Six addons at most. Remove one first.'); return; }
+    const a = { url: link, state: 'busy' };
+    addons.push(a);
+    $('extUrl').value = '';
+    await loadAddon(a, true);
+    if (a.state === 'bad') removeAddon(a);
+  }
+  $('extLoad').onclick = addAddon;
 
   renderCats();
   update();
@@ -935,7 +1146,8 @@ window.__start = (CFG, EDIT_CODE) => {
   refreshTraktButtons();
   renderCats();
   for (const svc of Object.keys(CHECK_FIELDS)) runCheck(svc);
-  if (CFG.extUrl) loadExt(false);
+  for (const u of CFG.extUrls || (CFG.extUrl ? [CFG.extUrl] : [])) { const a = { url: u, state: 'busy' }; addons.push(a); loadAddon(a, false); }
+  renderAddons();
   savedSnap = profileId ? JSON.stringify(collect()) : '';
   refreshInstall();
   if (profileId && store.get('ac-new-code') === editCode) { try { localStorage.removeItem('ac-new-code'); } catch {} showCodeBox(); }

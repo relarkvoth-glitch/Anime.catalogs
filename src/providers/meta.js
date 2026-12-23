@@ -43,12 +43,12 @@ export async function getMeta(type, id, cfg) {
   const other = type === 'movie' ? 'series' : 'movie';
   const sources = [];
 
-  if (cfg.extUrl) {
+  for (const extUrl of cfg.extUrls || []) {
     try {
-      const m = await remoteManifest(cfg.extUrl);
-      if (manifestOffersMeta(m, type, id)) sources.push([baseOf(cfg.extUrl), [type]]);
+      const m = await remoteManifest(extUrl);
+      if (manifestOffersMeta(m, type, id)) sources.push([baseOf(extUrl), [type]]);
     } catch {
-      // imported addon unavailable: fall through to the public sources
+      // imported addon unavailable: fall through to the next one and the public sources
     }
   }
   if (id.startsWith('tt')) sources.push([CINEMETA, [type, other]]);

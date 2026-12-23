@@ -109,3 +109,12 @@ test/smoke.js           live smoke test
 ## Saved settings and the short link
 
 Tapping Save on the settings page stores the settings, encrypted, in the private Blob store (`profiles/<id>.json`) and gives a short install link, `/p.<id>/manifest.json`, that never changes. Later saves update the same link: row contents are always live, and each save bumps the manifest version (`1.1.<n>`) so apps reload the row list. Changing saved settings needs the edit code shown at the first save; only its hash is stored, and the browser that saved keeps the code so it can edit without asking. Old long links still work where they are installed, and the settings page can import one into a short link (long links can exceed Vercel's path limit).
+
+## Several imported addons
+
+The "Other addons" card takes up to six catalog addons. Each picked catalog is stored as `x.<tag>~<type>~<id>`, where the tag is a short hash of the addon's link (older single-import settings, `x~<type>~<id>`, are converted for the first addon). Catalogs keep their original ids in the manifest so Nuvio collection tiles still match; when two imported addons share an id and type, the later one is served as `<tag>.<id>`.
+
+## Send to Nuvio
+
+The settings page can add the addon to a Nuvio profile through Nuvio's public API (https://api.nuvio.tv, documented at nuvio.tv/docs/server-api). It runs in the browser only: the email and password go from the page to Nuvio, and only Nuvio's refresh token is kept in the browser's local storage. The page reads the profile's addon list, replaces any older Anime Catalogs link in place (or appends the permanent link), and pushes the full list back with `sync_push_addons`, keeping every other addon's name, order and on/off state.
+
