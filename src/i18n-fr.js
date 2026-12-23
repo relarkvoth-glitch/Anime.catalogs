@@ -62,7 +62,7 @@ const EXACT = {
   'This server has no Simkl app yet. Paste a Simkl Client ID under "Use your own Simkl app" first.': "Ce serveur n'a pas encore d'app Simkl. Collez d'abord un Client ID Simkl dans « Utiliser votre propre app Simkl ».",
   // Rows
   'Search rows, for example Top Rated': 'Chercher une rangée, par exemple Top Rated', 'Create your own row': 'Créer votre propre rangée', 'New': 'Nouveau',
-  'Pick a genre, a tag such as Isekai, a sort order and a season.': 'Choisissez un genre, un thème comme Isekai, un tri et une saison.',
+  'Pick a genre, a theme such as Isekai, a sort order and a season.': 'Choisissez un genre, un thème comme Isekai, un tri et une saison.',
   'No rows yet. Add some under Add rows.': "Pas encore de rangée. Ajoutez-en dans Ajouter des rangées.", 'Nothing in this row right now.': 'Rien dans cette rangée pour le moment.',
   'Could not load the preview.': "Impossible de charger l'aperçu.", 'Drag to move': 'Glisser pour déplacer', 'Remove': 'Retirer', 'Edit': 'Modifier', 'Set up': 'Configurer',
   'Add to your rows': 'Ajouter à vos rangées', 'Remove from your rows': 'Retirer de vos rangées', 'Series': 'Séries', 'Movies': 'Films', 'tap to preview': 'touchez pour un aperçu',
@@ -78,7 +78,8 @@ const EXACT = {
   'Any time': 'Toutes périodes', 'This season': 'Cette saison', 'Next season': 'Saison prochaine', 'A specific year': 'Une année précise', 'Year, for example 2019': 'Année, par exemple 2019',
   'Add row': 'Ajouter la rangée', 'Save row': 'Enregistrer la rangée', 'Delete': 'Supprimer', 'Cancel': 'Annuler', 'Type a year, for example 2019.': 'Tapez une année, par exemple 2019.', 'My row': 'Ma rangée',
   // Settings
-  'Language of this page': 'Langue de cette page', 'Display': 'Affichage', 'Titles and summaries': 'Titres et résumés', 'Language': 'Langue', 'Romaji (Japanese titles)': 'Romaji (titres japonais)',
+  'Changes this page and what you see in your apps: titles and summaries (from TMDB; titles without a translation keep their English name) and, in French, row names. This page itself exists in English and French.': "Change cette page et ce que vous voyez dans vos apps : titres et résumés (via TMDB ; les titres non traduits gardent leur nom anglais) et, en français, les noms des rangées. Cette page existe en anglais et en français.",
+  'Japanese titles in romaji': 'Titres japonais en romaji', 'Display': 'Affichage', 'Titles and summaries': 'Titres et résumés', 'Language': 'Langue', 'Romaji (Japanese titles)': 'Romaji (titres japonais)',
   'Other languages come from TMDB. When a title has no translation, the English title and summary stay. In French, row names are in French too.': "Les autres langues viennent de TMDB. Quand un titre n'est pas traduit, le titre et le résumé anglais restent. En français, les noms des rangées sont aussi en français.",
   'ID format': "Format d'identifiant", 'IMDb, Kitsu as fallback': 'IMDb, Kitsu en secours', 'Kitsu, IMDb as fallback': 'Kitsu, IMDb en secours',
   'IMDb works with Cinemeta out of the box. Kitsu gives anime-style episode numbering and needs the Anime Kitsu addon for details.': "IMDb fonctionne tel quel avec Cinemeta. Kitsu donne une numérotation d'épisodes façon anime et nécessite l'addon Anime Kitsu pour les fiches.",
@@ -196,12 +197,11 @@ export const FR_DATA = { exact: { ...FR_ROWS, ...EXACT } };
 export function frClientScript() {
   const rules = '[' + RULES.map(([re, fn]) => `[${re.toString()}, ${fn.toString()}]`).join(',\n') + ']';
   return `(() => {
+  // Page language: the saved setting decides (see __setLang); until it is known,
+  // the last choice on this device, else the phone's language.
   let lang = null;
   try { lang = localStorage.getItem('ac-ui-lang'); } catch {}
   if (!lang) lang = /^fr/i.test(navigator.language || '') ? 'fr' : 'en';
-  window.__uiLang = lang;
-  if (lang !== 'fr') return;
-  document.documentElement.lang = 'fr';
   const EXACT = ${JSON.stringify(FR_DATA.exact)};
   const others = ${others.toString()};
   const RULES = ${rules};
@@ -214,26 +214,67 @@ export function frClientScript() {
     if (k.includes(' · ')) { const parts = k.split(' · '); const out = parts.map((p) => tr(p)); if (out.some((p, i) => p !== parts[i])) return String(s).replace(k, out.join(' · ')); }
     return s;
   };
-  window.__tr = tr;
-  const doText = (n) => { const v = tr(n.nodeValue); if (v !== n.nodeValue) n.nodeValue = v; };
-  const doEl = (el) => { for (const a of ['placeholder', 'title', 'aria-label']) { const v = el.getAttribute && el.getAttribute(a); if (v) { const t = tr(v); if (t !== v) el.setAttribute(a, t); } } };
+  // Originals are kept so the page can switch back to English without reloading.
+  const origText = new WeakMap(), setText = new WeakMap(), origAttr = new WeakMap();
+  const ATTRS = ['placeholder', 'title', 'aria-label'];
+  const doText = (n) => {
+    if (lang !== 'fr' || n.parentElement?.closest('script,style')) return;
+    if (setText.get(n) === n.nodeValue) return; // our own translation
+    const orig = n.nodeValue;
+    const t = tr(orig);
+    if (t !== orig) { origText.set(n, orig); setText.set(n, t); n.nodeValue = t; }
+  };
+  const doEl = (el) => {
+    if (lang !== 'fr' || !el.getAttribute) return;
+    const saved = origAttr.get(el) || {};
+    for (const a of ATTRS) {
+      const v = el.getAttribute(a);
+      if (!v || (saved[a] && saved[a][1] === v)) continue;
+      const t = tr(v);
+      if (t !== v) { saved[a] = [v, t]; el.setAttribute(a, t); }
+    }
+    origAttr.set(el, saved);
+  };
   const walk = (root) => {
     if (root.nodeType === 3) return doText(root);
     if (root.nodeType !== 1 || root.closest('script,style')) return;
     doEl(root);
     root.querySelectorAll('[placeholder],[title],[aria-label]').forEach(doEl);
     const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-    let n; while ((n = w.nextNode())) if (!n.parentElement.closest('script,style')) doText(n);
+    let n; while ((n = w.nextNode())) doText(n);
   };
+  const restore = () => {
+    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    let n; while ((n = w.nextNode())) if (origText.has(n) && setText.get(n) === n.nodeValue) { n.nodeValue = origText.get(n); origText.delete(n); setText.delete(n); }
+    document.querySelectorAll('[placeholder],[title],[aria-label]').forEach((el) => {
+      const saved = origAttr.get(el);
+      if (!saved) return;
+      for (const a of ATTRS) if (saved[a] && el.getAttribute(a) === saved[a][1]) el.setAttribute(a, saved[a][0]);
+      origAttr.delete(el);
+    });
+  };
+  window.__tr = (s) => (lang === 'fr' ? tr(s) : s);
+  window.__setLang = (l) => {
+    l = l === 'fr' ? 'fr' : 'en';
+    try { localStorage.setItem('ac-ui-lang', l); } catch {}
+    window.__uiLang = l;
+    document.documentElement.lang = l;
+    if (l === lang) return;
+    lang = l;
+    if (l === 'fr') walk(document.body); else restore();
+  };
+  window.__uiLang = lang;
+  document.documentElement.lang = lang;
   const start = () => {
-    walk(document.body);
+    if (lang === 'fr') walk(document.body);
     new MutationObserver((list) => {
+      if (lang !== 'fr') return;
       for (const m of list) {
         if (m.type === 'characterData') doText(m.target);
         else if (m.type === 'attributes') doEl(m.target);
         else m.addedNodes.forEach(walk);
       }
-    }).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['placeholder', 'title', 'aria-label'] });
+    }).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ATTRS });
   };
   if (document.body) start(); else document.addEventListener('DOMContentLoaded', start);
 })();`;

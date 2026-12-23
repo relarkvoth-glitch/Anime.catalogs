@@ -210,7 +210,7 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {}, profile
   .tabpanel { display: none; }
   .tabpanel.on { display: grid; }
   .tabpanel:not(.stack).on { display: block; }
-  .card { display: block; width: 100%; text-align: left; background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 18px; margin-bottom: 14px; color: var(--text); font: inherit; font-weight: 400; }
+  .card { display: block; width: 100%; text-align: left; white-space: normal; background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 18px; margin-bottom: 14px; color: var(--text); font: inherit; font-weight: 400; }
   .ctitle { font-weight: 700; font-size: 17px; margin-bottom: 8px; }
   .card .hint { color: var(--muted); font-size: 14px; margin: 0 0 12px; }
   .card .url { font-family: ui-monospace, Menlo, monospace; font-size: 12px; color: var(--muted); background: #0f0e15; border-radius: 10px; padding: 10px 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-bottom: 12px; }
@@ -219,7 +219,9 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {}, profile
   .links { display: flex; gap: 18px; margin-top: 12px; font-size: 14px; flex-wrap: wrap; }
   .cardlink { cursor: pointer; position: relative; }
   .cardlink .big { font-size: 15px; } .cardlink .big span { font-size: 28px; font-weight: 800; margin-right: 4px; }
-  .cardlink .more { position: absolute; right: 18px; top: 18px; color: var(--accent2); font-size: 14px; }
+  .chead { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+  .chead .ctitle { min-width: 0; }
+  .cardlink .more { color: var(--accent2); font-size: 14px; flex: none; }
   ul.sumlist { list-style: none; margin: 0; padding: 0; }
   ul.sumlist li { display: flex; align-items: center; gap: 10px; padding: 11px 0; border-top: 1px solid var(--line); cursor: pointer; }
   ul.sumlist li:first-child { border-top: 0; }
@@ -277,9 +279,8 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {}, profile
       <ul class="sumlist" id="statusList"></ul>
     </div>
     <button type="button" class="card cardlink" data-go="rows">
-      <div class="ctitle">Rows</div>
+      <div class="chead"><div class="ctitle">Rows</div><span class="more">Manage rows</span></div>
       <div class="big"><span id="sumRowCount">0</span> rows on your home screen</div>
-      <span class="more">Manage rows</span>
     </button>
   <details class="panel" id="importBox" hidden style="margin-top:18px">
     <summary>Have an older long link? Import it</summary>
@@ -427,9 +428,8 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {}, profile
     </div>
     <div class="tabpanel" data-panel="rows:add">
       <button type="button" class="card cardlink" id="newRowBtn" style="margin-bottom:12px">
-        <div class="ctitle" style="margin:0">Create your own row</div>
-        <div class="hint" style="margin:4px 0 0;color:var(--muted);font-size:14px">Pick a genre, a tag such as Isekai, a sort order and a season.</div>
-        <span class="more">New</span>
+        <div class="chead"><div class="ctitle" style="margin:0">Create your own row</div><span class="more">New</span></div>
+        <div class="hint" style="margin:4px 0 0;color:var(--muted);font-size:14px">Pick a genre, a theme such as Isekai, a sort order and a season.</div>
       </button>
       <input type="search" class="lib-search" id="libSearch" placeholder="Search rows, for example Top Rated" autocomplete="off">
       <div class="panel" id="lib"></div>
@@ -464,18 +464,14 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {}, profile
     <h1 class="vt">Settings</h1>
     <p class="vs">How titles and details appear, and this page itself.</p>
     <div class="card">
-      <div class="ctitle">Language of this page</div>
-      <div class="seg" id="uiLangSeg"><button type="button" data-v="en">English</button><button type="button" data-v="fr">Français</button></div>
-    </div>
-    <div class="card">
       <div class="ctitle">Display</div>
     <div class="opts">
       <div class="opt">
-        <div class="title">Titles and summaries</div>
         <label style="justify-content:space-between">Language
-          <select id="metaLangSel" class="sel"><option value="english">English</option><option value="romaji">Romaji (Japanese titles)</option><option value="fr">Français</option><option value="es">Español</option><option value="de">Deutsch</option><option value="it">Italiano</option><option value="pt">Português</option></select>
+          <select id="metaLangSel" class="sel"><option value="english">English</option><option value="fr">Français</option><option value="es">Español</option><option value="de">Deutsch</option><option value="it">Italiano</option><option value="pt">Português</option></select>
         </label>
-        <p class="sub" style="margin:4px 0 0">Other languages come from TMDB. When a title has no translation, the English title and summary stay. In French, row names are in French too.</p>
+        <p class="sub" style="margin:4px 0 0">Changes this page and what you see in your apps: titles and summaries (from TMDB; titles without a translation keep their English name) and, in French, row names. This page itself exists in English and French.</p>
+        <label id="romajiRow"><input type="checkbox" id="romaji"> Japanese titles in romaji</label>
       </div>
       <div class="opt">
         <div class="title">ID format</div>
@@ -644,7 +640,16 @@ window.__start = (CFG, EDIT_CODE) => {
 
   for (const f of FIELDS) if (CFG[f]) $(f).value = CFG[f];
   document.querySelector('input[name=idMode][value=' + (CFG.idMode || 'imdb') + ']').checked = true;
-  $('metaLangSel').value = CFG.metaLang || (CFG.titleLang === 'romaji' ? 'romaji' : 'english');
+  // One language setting: this page (English or French) and titles, summaries and row names in the apps.
+  const freshPage = !PROFILE && !BUILD.template && location.pathname === '/configure' && !CFG.metaLang;
+  $('metaLangSel').value = CFG.metaLang || (freshPage && /^fr/i.test(navigator.language || '') ? 'fr' : 'english');
+  $('romaji').checked = CFG.titleLang === 'romaji';
+  const applyLang = () => {
+    $('romajiRow').hidden = $('metaLangSel').value !== 'english';
+    if (window.__setLang) window.__setLang($('metaLangSel').value === 'fr' ? 'fr' : 'en');
+  };
+  applyLang();
+  $('metaLangSel').addEventListener('change', applyLang);
   $('tbAudio').value = CFG.tbAudio || 'any'; $('tbSubs').value = CFG.tbSubs || 'any'; $('tbOnly').checked = !!CFG.tbOnly;
   $('showAdult').checked = !!CFG.showAdult;
   $('provideMeta').checked = CFG.provideMeta !== false;
@@ -915,7 +920,7 @@ window.__start = (CFG, EDIT_CODE) => {
       // Imported rows stay picked while their addon is still loading (or briefly down).
       catalogs: order.filter((id) => enabled.has(id) && (CATS.some((c) => c.id === id) || (id.startsWith('x.') && addons.some((a) => !a.tag || id.startsWith('x.' + a.tag + '~'))))),
       idMode: document.querySelector('input[name=idMode]:checked').value,
-      titleLang: $('metaLangSel').value === 'romaji' ? 'romaji' : 'english',
+      titleLang: $('metaLangSel').value === 'english' && $('romaji').checked ? 'romaji' : 'english',
       metaLang: ['fr', 'es', 'de', 'it', 'pt'].includes($('metaLangSel').value) ? $('metaLangSel').value : undefined,
       tbAudio: $('tbAudio').value, tbSubs: $('tbSubs').value, tbOnly: $('tbOnly').checked,
       showAdult: $('showAdult').checked,
@@ -969,11 +974,6 @@ window.__start = (CFG, EDIT_CODE) => {
     t.textContent = text; t.classList.toggle('bad', !!bad); t.classList.add('show');
     clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 3200);
   }
-  // Language of this page (stored on this device).
-  $('uiLangSeg').querySelectorAll('button').forEach((b) => {
-    b.classList.toggle('on', b.dataset.v === (window.__uiLang || 'en'));
-    b.onclick = () => { if (b.dataset.v === window.__uiLang) return; try { localStorage.setItem('ac-ui-lang', b.dataset.v); } catch {} location.reload(); };
-  });
   async function post(url, body) {
     const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const d = await r.json().catch(() => ({}));
@@ -1400,7 +1400,7 @@ window.__start = (CFG, EDIT_CODE) => {
     $('simklPin').hidden = true;
     refreshSimklButtons(); renderCats(); update(); runCheck('simkl'); runCheck('byw');
   };
-  document.querySelectorAll('input[name=idMode], #metaLangSel, #tbAudio, #tbSubs, #tbOnly, #showAdult, #provideMeta, #extTiles, #torboxStreams, #mdblistAnimeOnly, #hideSeen, #hideKids, #minScore').forEach((el) => el.addEventListener('change', update));
+  document.querySelectorAll('input[name=idMode], #metaLangSel, #romaji, #tbAudio, #tbSubs, #tbOnly, #showAdult, #provideMeta, #extTiles, #torboxStreams, #mdblistAnimeOnly, #hideSeen, #hideKids, #minScore').forEach((el) => el.addEventListener('change', update));
 
   $('copyUrl').onclick = async (e) => {
     if (e) e.preventDefault();
