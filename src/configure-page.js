@@ -5,7 +5,7 @@ function safeJson(v) {
   return JSON.stringify(v).replace(/</g, '\\u003c');
 }
 
-export function renderConfigure({ catalogs, cfg, encrypted, server = {} }) {
+export function renderConfigure({ catalogs, cfg, encrypted, server = {}, profile = null }) {
   const cats = catalogs.map((c) => ({
     id: c.id,
     name: c.name,
@@ -142,6 +142,18 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {} }) {
   .install .url { flex: 1; min-width: 0; font-family: ui-monospace, Menlo, monospace; font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .install .more-links { font-size: 12px; flex: none; }
   .note { font-size: 12px; color: #f0a35b; margin: 8px 4px 0; }
+  .install .btns.three { grid-template-columns: 1.2fr 1fr 1fr; }
+  .install .btns.one { grid-template-columns: 1fr; }
+  .install .foot a { font-size: 12px; flex: none; }
+  .overlay { position: fixed; inset: 0; background: rgba(5,4,8,.78); z-index: 50; display: flex; align-items: center; justify-content: center; padding: 20px; }
+  .modal { background: var(--panel2); border: 1px solid var(--line); border-radius: 22px; padding: 22px; max-width: 420px; width: 100%; }
+  .modal h3 { margin: 0 0 8px; font-size: 20px; }
+  .modal p { color: var(--muted); font-size: 14px; margin: 0 0 12px; }
+  .modal .code { font-family: ui-monospace, Menlo, monospace; font-size: 22px; letter-spacing: .06em; color: var(--accent2); background: #0f0e15; border-radius: 12px; padding: 14px; text-align: center; margin: 6px 0 14px; user-select: all; }
+  .modal .row { justify-content: flex-end; }
+  .modal .err { color: var(--bad); font-size: 13px; margin-top: 8px; }
+  body.locked main > *:not(header):not(.lede) { display: none !important; }
+  .toast.bad { background: var(--bad); color: #300; }
   .toast { position: fixed; left: 50%; bottom: 120px; transform: translateX(-50%); background: var(--ok); color: #062; padding: 9px 16px; border-radius: 10px; font-weight: 600; opacity: 0; transition: opacity .2s; pointer-events: none; }
   .toast.show { opacity: 1; }
 </style>
@@ -153,6 +165,15 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {} }) {
     <h1>Anime Catalogs</h1>
   </header>
   <p class="lede">Anime-only rows for Stremio and Nuvio. Nothing here is required: public rows work as they are. Connect an account to add your own lists, pick your rows, then install.</p>
+
+  <details class="panel" id="importBox" hidden style="margin-top:18px">
+    <summary>Have an older long link? Import it</summary>
+    <div class="opts">
+      <p class="sub" style="margin:0">Paste the old install link (the long one ending in /manifest.json). Its settings become a short link that you never have to change again.</p>
+      <div class="row"><input type="text" id="importLink" autocomplete="off" placeholder="https://anime-catalogs.vercel.app/e.…/manifest.json"><button type="button" class="small primary" id="importGo">Import</button></div>
+      <div class="err" id="importErr" style="color:var(--bad);font-size:13px"></div>
+    </div>
+  </details>
 
   <h2>Accounts</h2>
   <p class="sub">Tap a card to connect it or change its settings.</p>
@@ -322,24 +343,43 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {} }) {
 
   <div class="install">
     <div class="bar">
-      <div class="btns">
-        <button type="button" class="primary" id="copyUrl">Copy link for Nuvio</button>
-        <a class="btn" id="installStremio" href="#">Install in Stremio</a>
+      <div class="btns one" id="btns">
+        <button type="button" class="primary" id="saveBtn">Save and get my link</button>
+        <button type="button" id="copyUrl" hidden>Copy link</button>
+        <a class="btn" id="installStremio" href="#" hidden>Stremio</a>
       </div>
-      <div class="foot"><div class="url" id="url">Building your link…</div><a class="more-links" id="installWeb" href="#" target="_blank" rel="noopener">Stremio Web</a></div>
+      <div class="foot"><div class="url" id="url">Your install link appears here once saved.</div><a id="showCode" href="#" hidden>Edit code</a><a id="installWeb" href="#" target="_blank" rel="noopener" hidden>Web</a></div>
       ${encrypted ? '' : '<div class="note">Your keys are stored inside this link. Treat it like a password and do not share it.</div>'}
     </div>
   </div>
 </main>
+<div class="overlay" id="codeBox" hidden>
+  <div class="modal">
+    <h3>Your edit code</h3>
+    <p>Your link is saved. Keep this code somewhere safe, for example in your notes or password manager. You need it to change these settings from another phone or browser. Anyone who has it can change your settings.</p>
+    <div class="code" id="codeText"></div>
+    <div class="row"><button type="button" id="codeCopy">Copy code</button><button type="button" class="primary" id="codeDone">Done</button></div>
+  </div>
+</div>
+<div class="overlay" id="unlockBox" hidden>
+  <div class="modal">
+    <h3>Enter your edit code</h3>
+    <p id="unlockText">This browser has not been used to edit these settings yet. Enter the edit code you got when you saved them. The addon keeps working in your apps either way.</p>
+    <input type="text" id="unlockInput" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX">
+    <div class="err" id="unlockErr"></div>
+    <div class="row" style="margin-top:14px"><a class="btn" href="/configure">Start new settings</a><button type="button" class="primary" id="unlockGo">Unlock</button></div>
+  </div>
+</div>
 <div class="toast" id="toast">Copied. In Nuvio: Settings, Addons, paste.</div>
 
 <script type="application/json" id="catalogData">${safeJson(cats)}</script>
 <script type="application/json" id="configData">${safeJson(cfg)}</script>
 <script type="application/json" id="serverData">${safeJson(server)}</script>
+<script type="application/json" id="profileData">${safeJson(profile)}</script>
 <script>
-(() => {
+window.__start = (CFG, EDIT_CODE) => {
   const CATS = JSON.parse(document.getElementById('catalogData').textContent);
-  const CFG = JSON.parse(document.getElementById('configData').textContent);
+  const PROFILE = JSON.parse(document.getElementById('profileData').textContent);
   const SERVER = JSON.parse(document.getElementById('serverData').textContent);
   const FIELD_LABEL = { malClientId: 'MAL Client ID', malUser: 'your MAL username', anilistUser: 'your AniList username',
     anilistToken: 'AniList token', simklClientId: 'Simkl app ID', simklToken: 'Simkl connected', simklRefresh: 'Simkl connected', tvdbKey: 'a TVDB key', torboxKey: 'a TorBox key', wetrakrConn: 'WeTrakr connected', wetrakrServer: 'WeTrakr set up on the server', mdblistKey: 'an MDBList key', extUrl: 'an imported addon' };
@@ -505,24 +545,78 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {} }) {
     return cfg;
   }
 
-  let timer, seq = 0, manifestUrl = '';
+  // ---- saving -------------------------------------------------------------
+  let profileId = PROFILE && PROFILE.id, editCode = EDIT_CODE || '', manifestUrl = '', savedSnap = '', saving = false;
+  const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
+  let timer;
   function update() {
     clearTimeout(timer);
-    timer = setTimeout(async () => {
-      const mySeq = ++seq;
-      try {
-        const r = await fetch('/api/encode', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(collect()) });
-        const { config } = await r.json();
-        if (mySeq !== seq) return;
-        manifestUrl = location.origin + '/' + config + '/manifest.json';
-        $('url').textContent = manifestUrl;
-        $('installStremio').href = manifestUrl.replace(/^https?:/, 'stremio:');
-        $('installWeb').href = 'https://web.stremio.com/#/addons?addon=' + encodeURIComponent(manifestUrl);
-      } catch (e) {
-        $('url').textContent = 'Could not build the URL: ' + e.message;
-      }
-    }, 250);
+    timer = setTimeout(refreshInstall, 150);
   }
+  function refreshInstall() {
+    const dirty = JSON.stringify(collect()) !== savedSnap;
+    const btn = $('saveBtn');
+    if (profileId) {
+      manifestUrl = location.origin + '/p.' + profileId + '/manifest.json';
+      $('btns').className = 'btns three';
+      $('copyUrl').hidden = false; $('installStremio').hidden = false; $('installWeb').hidden = false; $('showCode').hidden = !editCode;
+      $('url').textContent = manifestUrl;
+      $('installStremio').href = manifestUrl.replace(/^https?:/, 'stremio:');
+      $('installWeb').href = 'https://web.stremio.com/#/addons?addon=' + encodeURIComponent(manifestUrl);
+      if (!saving) { btn.textContent = dirty ? 'Save' : 'Saved ✓'; btn.disabled = !dirty; btn.className = dirty ? 'primary' : ''; }
+    } else if (!saving) {
+      btn.textContent = 'Save and get my link'; btn.disabled = false;
+    }
+  }
+  function toast(text, bad) {
+    const t = $('toast');
+    t.textContent = text; t.classList.toggle('bad', !!bad); t.classList.add('show');
+    clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 3200);
+  }
+  async function post(url, body) {
+    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || ('Error ' + r.status));
+    return d;
+  }
+  function showCodeBox() { $('codeText').textContent = editCode; $('codeBox').hidden = false; }
+  $('showCode').onclick = (e) => { e.preventDefault(); showCodeBox(); };
+  $('codeDone').onclick = () => { $('codeBox').hidden = true; };
+  $('codeCopy').onclick = async () => { try { await navigator.clipboard.writeText(editCode); toast('Code copied'); } catch { toast('Select the code and copy it', true); } };
+  $('saveBtn').onclick = async () => {
+    const config = collect();
+    const btn = $('saveBtn');
+    saving = true; btn.disabled = true; btn.textContent = 'Saving…';
+    try {
+      if (!profileId) {
+        const d = await post('/api/profile/create', { config });
+        profileId = d.id; editCode = d.code;
+        store.set('ac-edit-' + profileId, editCode);
+        history.replaceState(null, '', '/p.' + profileId + '/configure');
+        savedSnap = JSON.stringify(config);
+        saving = false; refreshInstall();
+        showCodeBox();
+      } else {
+        await post('/api/profile/save', { id: profileId, code: editCode, config });
+        savedSnap = JSON.stringify(config);
+        toast('Saved. Your apps get the changes on their next refresh.');
+      }
+    } catch (e) {
+      toast(e.message, true);
+    }
+    saving = false; refreshInstall();
+  };
+  if (!profileId) $('importBox').hidden = false;
+  $('importGo').onclick = async () => {
+    $('importErr').textContent = '';
+    try {
+      const d = await post('/api/profile/import', { link: $('importLink').value });
+      store.set('ac-edit-' + d.id, d.code);
+      store.set('ac-new-code', d.code);
+      location.href = '/p.' + d.id + '/configure';
+    } catch (e) { $('importErr').textContent = e.message; }
+  };
+  window.addEventListener('beforeunload', (e) => { if (profileId && JSON.stringify(collect()) !== savedSnap) { e.preventDefault(); e.returnValue = ''; } });
 
   // ---- check lines -------------------------------------------------------
   const CHECK_FIELDS = {
@@ -606,8 +700,7 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {} }) {
     if (!manifestUrl) return;
     try { await navigator.clipboard.writeText(manifestUrl); }
     catch { const t = document.createElement('textarea'); t.value = manifestUrl; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); }
-    $('toast').classList.add('show');
-    setTimeout(() => $('toast').classList.remove('show'), 2600);
+    toast('Copied. In Nuvio: Settings, Addons, paste.');
   };
 
   // Simkl PIN login
@@ -843,6 +936,45 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {} }) {
   renderCats();
   for (const svc of Object.keys(CHECK_FIELDS)) runCheck(svc);
   if (CFG.extUrl) loadExt(false);
+  savedSnap = profileId ? JSON.stringify(collect()) : '';
+  refreshInstall();
+  if (profileId && store.get('ac-new-code') === editCode) { try { localStorage.removeItem('ac-new-code'); } catch {} showCodeBox(); }
+};
+</script>
+<script>
+(() => {
+  const P = JSON.parse(document.getElementById('profileData').textContent);
+  const embedded = JSON.parse(document.getElementById('configData').textContent);
+  if (!P) return window.__start(embedded, '');
+  const key = 'ac-edit-' + P.id;
+  let stored = null;
+  try { stored = localStorage.getItem(key); } catch {}
+  const box = document.getElementById('unlockBox');
+  async function load(code) {
+    const r = await fetch('/api/profile/load', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: P.id, code }) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { const e = new Error(d.error || ('Error ' + r.status)); e.status = r.status; throw e; }
+    try { localStorage.setItem(key, code); } catch {}
+    document.body.classList.remove('locked');
+    box.hidden = true;
+    window.__start(d.config, code);
+  }
+  function lock(err) {
+    document.body.classList.add('locked');
+    box.hidden = false;
+    if (err && err.status === 404) {
+      document.getElementById('unlockText').textContent = 'This link does not exist (any more). Start new settings to make a new one.';
+      document.getElementById('unlockInput').hidden = true;
+      document.getElementById('unlockGo').hidden = true;
+    }
+  }
+  document.getElementById('unlockGo').onclick = async () => {
+    const v = document.getElementById('unlockInput').value;
+    const err = document.getElementById('unlockErr');
+    err.textContent = '';
+    try { await load(v); } catch (e) { err.textContent = e.message; }
+  };
+  if (stored) load(stored).catch(lock); else lock();
 })();
 </script>
 </body>

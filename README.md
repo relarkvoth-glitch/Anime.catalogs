@@ -105,3 +105,7 @@ src/mapping.js          AniList/MAL/Simkl/TVDB to IMDb/Kitsu mapping
 src/providers/*.js      one file per source
 test/smoke.js           live smoke test
 ```
+
+## Saved settings and the short link
+
+Tapping Save on the settings page stores the settings, encrypted, in the private Blob store (`profiles/<id>.json`) and gives a short install link, `/p.<id>/manifest.json`, that never changes. Later saves update the same link: row contents are always live, and each save bumps the manifest version (`1.1.<n>`) so apps reload the row list. Changing saved settings needs the edit code shown at the first save; only its hash is stored, and the browser that saved keeps the code so it can edit without asking. Old long links still work where they are installed, and the settings page can import one into a short link (long links can exceed Vercel's path limit).

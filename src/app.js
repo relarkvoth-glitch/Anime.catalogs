@@ -17,6 +17,7 @@ import { mdblistCatalog, mdbMyLists, mdbListInfo, parseListRef, verifyMdblist } 
 import { backupCatalog, backupSources, saveBackup } from './backup.js';
 import { deviceStart, devicePoll } from './simkl-auth.js';
 import { renderConfigure } from './configure-page.js';
+import { profileIdOf, loadProfile, createProfile, readProfileForEdit, saveProfile } from './profiles.js';
 import { isExternalId, parseExternalId, externalCatalog, findExternal, listRemoteCatalogs, validManifestUrl } from './providers/external.js';
 import { LOGO_SVG } from './logo.js';
 
@@ -48,6 +49,13 @@ function baseUrl(req) {
   const proto = (req.headers['x-forwarded-proto'] || '').split(',')[0] || (req.socket?.encrypted ? 'https' : 'http');
   const host = req.headers['x-forwarded-host'] || req.headers.host;
   return `${proto}://${host}`;
+}
+
+// A config segment is either a saved-settings id (p.<id>) or the settings themselves (old long links).
+async function resolveConfig(seg) {
+  const pid = profileIdOf(seg);
+  if (pid) return (await loadProfile(pid)).cfg;
+  return decodeConfig(seg);
 }
 
 async function readBody(req) {
@@ -205,6 +213,26 @@ export async function handle(req, res) {
     if (path === '/logo.svg') return send(res, 200, LOGO_SVG, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'public, max-age=86400' });
 
     // Configure page helpers
+    // Saved settings (short permanent link)
+    if (path.startsWith('/api/profile/') && req.method === 'POST') {
+      const body = await readBody(req);
+      try {
+        if (path === '/api/profile/create') return send(res, 200, await createProfile(body.config || {}), { 'Cache-Control': 'no-store' });
+        if (path === '/api/profile/import') {
+          // Old long link pasted into the page: its settings travel in the body, so length is no problem.
+          const seg = String(body.link || '').trim().replace(/^stremio:\/\//, 'https://').split('?')[0].replace(/\/(manifest\.json|configure)$/, '').split('/').pop();
+          let old;
+          try { old = decodeConfig(seg); } catch { return send(res, 400, { error: 'This is not an Anime Catalogs link' }); }
+          return send(res, 200, await createProfile(old), { 'Cache-Control': 'no-store' });
+        }
+        if (path === '/api/profile/load') return send(res, 200, { config: await readProfileForEdit(String(body.id || ''), body.code) }, { 'Cache-Control': 'no-store' });
+        if (path === '/api/profile/save') return send(res, 200, await saveProfile(String(body.id || ''), body.code, body.config || {}), { 'Cache-Control': 'no-store' });
+      } catch (err) {
+        if (!err.status) console.error('[profile]', err);
+        return send(res, err.status || 500, { error: err.status ? err.message : 'Could not save right now. Try again in a minute.' }, { 'Cache-Control': 'no-store' });
+      }
+      return send(res, 404, { error: 'Not found' });
+    }
     if (path === '/api/encode' && req.method === 'POST') {
       const cfg = normalizeConfig(await readBody(req));
       return send(res, 200, { config: encodeConfig(cfg) }, { 'Cache-Control': 'no-store' });
@@ -328,7 +356,7 @@ export async function handle(req, res) {
       const [, seg, sType, sId] = streamRoute;
       let sCfg;
       try {
-        sCfg = decodeConfig(seg);
+        sCfg = await resolveConfig(seg);
       } catch {
         return send(res, 200, { streams: [] });
       }
@@ -344,7 +372,7 @@ export async function handle(req, res) {
     if (playRoute) {
       const [, seg, kind, itemId, fileId] = playRoute;
       try {
-        const pCfg = decodeConfig(seg);
+        const pCfg = await resolveConfig(seg);
         if (!pCfg.torboxKey) return send(res, 404, { error: 'TorBox not connected' });
         const ip = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || undefined;
         const link = await playbackLink(pCfg, kind, itemId, fileId, ip);
@@ -360,7 +388,7 @@ export async function handle(req, res) {
       const [, seg, mType, mId] = metaRoute;
       let mCfg;
       try {
-        mCfg = decodeConfig(seg);
+        mCfg = await resolveConfig(seg);
       } catch {
         return send(res, 400, { error: 'Invalid config in URL' });
       }
@@ -372,20 +400,31 @@ export async function handle(req, res) {
     if (!m) return send(res, 404, { error: 'Not found' });
     const [, cfgSeg, route, type, id, extra] = m;
 
-    let cfg;
-    try {
-      cfg = decodeConfig(cfgSeg);
-    } catch {
-      if (route === 'configure') cfg = normalizeConfig({});
-      else return send(res, 400, { error: 'Invalid config in URL. Open /configure and reinstall.' });
-    }
-
+    const pid = profileIdOf(cfgSeg);
     if (route === 'configure') {
-      const html = renderConfigure({ catalogs: CATALOGS, cfg: cfgSeg ? cfg : DEFAULT_CONFIG, encrypted: !!process.env.CONFIG_SECRET, server: serverKeyFlags() });
+      // Saved settings are loaded by the page itself once the edit code is known.
+      let cfg = DEFAULT_CONFIG;
+      if (cfgSeg && !pid) {
+        try { cfg = decodeConfig(cfgSeg); } catch { cfg = normalizeConfig({}); }
+      }
+      const html = renderConfigure({ catalogs: CATALOGS, cfg, encrypted: !!process.env.CONFIG_SECRET, server: serverKeyFlags(), profile: pid ? { id: pid } : null });
       return send(res, 200, html, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
     }
+
+    let cfg, version = 0;
+    try {
+      if (pid) ({ cfg, version } = await loadProfile(pid));
+      else cfg = decodeConfig(cfgSeg);
+    } catch (err) {
+      if (err.status === 404) return send(res, 404, { error: err.message });
+      if (pid) return send(res, 503, { error: 'Settings could not be loaded right now' }, { 'Cache-Control': 'no-store' });
+      return send(res, 400, { error: 'Invalid config in URL. Open /configure and reinstall.' });
+    }
     if (route === 'manifest.json') {
-      return send(res, 200, await buildManifest(effectiveConfig(cfg), baseUrl(req)), { 'Cache-Control': 'public, max-age=3600' });
+      const manifest = await buildManifest(effectiveConfig(cfg), baseUrl(req));
+      // Each save bumps the version, so apps that compare versions pick up new rows.
+      if (pid) manifest.version = `1.1.${version}`;
+      return send(res, 200, manifest, { 'Cache-Control': pid ? 'public, max-age=60, s-maxage=60' : 'public, max-age=3600' });
     }
     return handleCatalog(res, cfg, decodeURIComponent(type), decodeURIComponent(id), extra);
   } catch (err) {
