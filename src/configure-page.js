@@ -18,8 +18,15 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {}, profile
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Anime Catalogs · Configure</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0a10">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Anime Catalogs">
+<link rel="apple-touch-icon" href="/app-icon-180.png">
+<link rel="manifest" href="${profile ? '/p.' + profile.id : ''}/app.webmanifest">
+<title>Anime Catalogs</title>
 <link rel="icon" href="/logo.svg">
 <style>
   :root {
@@ -35,7 +42,7 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {}, profile
   header img { width: 48px; height: 48px; }
   h1 { margin: 0; font-size: 26px; letter-spacing: -0.02em; }
   .lede { color: var(--muted); margin: 10px 0 8px; font-size: 14px; }
-  h2 { font-size: 15px; letter-spacing: .06em; color: #c9c3d6; margin: 34px 0 4px 6px; display: flex; gap: 8px; align-items: baseline; }
+  .unused-h2 { font-size: 15px; letter-spacing: .06em; color: #c9c3d6; margin: 34px 0 4px 6px; display: flex; gap: 8px; align-items: baseline; }
   h2 .count { font-size: 12px; color: var(--muted); letter-spacing: 0; font-weight: 500; }
   .sub { color: var(--muted); font-size: 13px; margin: 0 0 12px 6px; }
   a { color: var(--accent2); }
@@ -161,7 +168,52 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {}, profile
   .modal .code { font-family: ui-monospace, Menlo, monospace; font-size: 22px; letter-spacing: .06em; color: var(--accent2); background: #0f0e15; border-radius: 12px; padding: 14px; text-align: center; margin: 6px 0 14px; user-select: all; }
   .modal .row { justify-content: flex-end; }
   .modal .err { color: var(--bad); font-size: 13px; margin-top: 8px; }
-  body.locked main > *:not(header):not(.lede) { display: none !important; }
+  /* App shell */
+  body { padding-bottom: calc(150px + env(safe-area-inset-bottom)); }
+  main { padding-top: calc(10px + env(safe-area-inset-top)); }
+  header.top { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 19px; letter-spacing: -0.01em; padding: 8px 2px 16px; border-bottom: 1px solid var(--line); }
+  header.top img { width: 30px; height: 30px; }
+  .view { display: none; }
+  .view.on { display: block; animation: fadein .18s ease; }
+  @keyframes fadein { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+  .eyebrow { margin-top: 26px; font-size: 12px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--accent); }
+  h1.vt { font-size: 32px; letter-spacing: -0.03em; margin: 6px 0 4px; }
+  .vs { color: var(--muted); margin: 0 0 18px; font-size: 15px; }
+  .tabs { display: flex; gap: 4px; border: 1px solid var(--line); border-radius: 16px; padding: 4px 6px; margin-bottom: 16px; overflow-x: auto; scrollbar-width: none; }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tabs button { background: transparent; color: var(--text); border-radius: 0; padding: 12px 12px 10px; font-weight: 500; font-size: 15px; border-bottom: 3px solid transparent; flex: 1; }
+  .tabs button.on { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+  .tabs .count { font-size: 12px; color: var(--muted); font-weight: 500; }
+  .tabpanel { display: none; }
+  .tabpanel.on { display: grid; }
+  .tabpanel:not(.stack).on { display: block; }
+  .card { display: block; width: 100%; text-align: left; background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 18px; margin-bottom: 14px; color: var(--text); font: inherit; font-weight: 400; }
+  .ctitle { font-weight: 700; font-size: 17px; margin-bottom: 8px; }
+  .card .hint { color: var(--muted); font-size: 14px; margin: 0 0 12px; }
+  .card .url { font-family: ui-monospace, Menlo, monospace; font-size: 12px; color: var(--muted); background: #0f0e15; border-radius: 10px; padding: 10px 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-bottom: 12px; }
+  .card .url:empty { display: none; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .links { display: flex; gap: 18px; margin-top: 12px; font-size: 14px; flex-wrap: wrap; }
+  .cardlink { cursor: pointer; position: relative; }
+  .cardlink .big { font-size: 15px; } .cardlink .big span { font-size: 28px; font-weight: 800; margin-right: 4px; }
+  .cardlink .more { position: absolute; right: 18px; top: 18px; color: var(--accent2); font-size: 14px; }
+  ul.sumlist { list-style: none; margin: 0; padding: 0; }
+  ul.sumlist li { display: flex; align-items: center; gap: 10px; padding: 11px 0; border-top: 1px solid var(--line); cursor: pointer; }
+  ul.sumlist li:first-child { border-top: 0; }
+  ul.sumlist .sw { width: 26px; height: 26px; border-radius: 8px; background: linear-gradient(135deg, var(--g1), var(--g2)); flex: none; }
+  ul.sumlist .nm { font-weight: 600; width: 110px; flex: none; }
+  ul.sumlist .st { flex: 1; min-width: 0; color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: flex; gap: 6px; align-items: center; }
+  ul.sumlist .st .dot { width: 7px; height: 7px; border-radius: 50%; background: #555; flex: none; }
+  ul.sumlist .st.ok .dot { background: var(--ok); } ul.sumlist .st.bad .dot { background: var(--bad); } ul.sumlist .st.bad { color: var(--bad); }
+  .card .opts { padding: 0; }
+  nav.bottom { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: flex; justify-content: space-around; background: rgba(16,14,22,.94); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-top: 1px solid var(--line); padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); }
+  nav.bottom button { background: transparent; color: var(--muted); display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 4px 4px; font-size: 11px; font-weight: 500; border-radius: 0; flex: 1; border-bottom: 2px solid transparent; }
+  nav.bottom svg { width: 24px; height: 24px; }
+  nav.bottom button.on { color: var(--accent); border-bottom-color: var(--accent); }
+  .savebar { position: fixed; left: 12px; right: 12px; bottom: calc(72px + env(safe-area-inset-bottom)); z-index: 31; max-width: 616px; margin: 0 auto; display: flex; align-items: center; gap: 12px; background: var(--panel2); border: 1px solid var(--line); border-radius: 16px; padding: 10px 10px 10px 16px; box-shadow: 0 10px 40px rgba(0,0,0,.55); }
+  .savebar span { flex: 1; font-size: 14px; color: var(--muted); }
+  body.locked .view, body.locked nav.bottom, body.locked .savebar { display: none !important; }
+  .toast { bottom: calc(140px + env(safe-area-inset-bottom)) !important; z-index: 60; }
   .toast.bad { background: var(--bad); color: #300; }
   .toast { position: fixed; left: 50%; bottom: 120px; transform: translateX(-50%); background: var(--ok); color: #062; padding: 9px 16px; border-radius: 10px; font-weight: 600; opacity: 0; transition: opacity .2s; pointer-events: none; }
   .toast.show { opacity: 1; }
@@ -169,12 +221,35 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {}, profile
 </head>
 <body>
 <main>
-  <header>
+  <header class="top">
     <img src="/logo.svg" alt="">
-    <h1>Anime Catalogs</h1>
+    <span>Anime Catalogs</span>
   </header>
-  <p class="lede">Anime-only rows for Stremio and Nuvio. Nothing here is required: public rows work as they are. Connect an account to add your own lists, pick your rows, then install.</p>
 
+  <section class="view" data-view="home">
+    <div class="eyebrow">Your addon</div>
+    <h1 class="vt">Home</h1>
+    <p class="vs">Anime-only rows for Stremio and Nuvio.</p>
+    <div class="card">
+      <div class="ctitle">Install</div>
+      <p class="hint" id="installHint">Pick your accounts and rows, then tap Save to get your permanent install link.</p>
+      <div class="url" id="url"></div>
+      <div class="grid2" id="installBtns" hidden>
+        <button type="button" class="primary" id="nuvioBtn">Send to Nuvio</button>
+        <a class="btn" id="installStremio" href="#">Install in Stremio</a>
+      </div>
+      <div class="links" id="installLinks" hidden><a id="copyUrl" href="#">Copy link</a><a id="installWeb" href="#" target="_blank" rel="noopener">Stremio Web</a><a id="showCode" href="#">Edit code</a></div>
+      ${encrypted ? '' : '<div class="note">Your keys are stored inside this link. Treat it like a password and do not share it.</div>'}
+    </div>
+    <div class="card">
+      <div class="ctitle">Accounts</div>
+      <ul class="sumlist" id="sumAccounts"></ul>
+    </div>
+    <button type="button" class="card cardlink" data-go="rows">
+      <div class="ctitle">Rows</div>
+      <div class="big"><span id="sumRowCount">0</span> rows on your home screen</div>
+      <span class="more">Manage rows</span>
+    </button>
   <details class="panel" id="importBox" hidden style="margin-top:18px">
     <summary>Have an older long link? Import it</summary>
     <div class="opts">
@@ -183,10 +258,14 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {}, profile
       <div class="err" id="importErr" style="color:var(--bad);font-size:13px"></div>
     </div>
   </details>
+  </section>
 
-  <h2>Accounts</h2>
-  <p class="sub">Tap a card to connect it or change its settings.</p>
-  <div class="stack">
+  <section class="view" data-view="accounts">
+    <div class="eyebrow">Connections</div>
+    <h1 class="vt">Accounts</h1>
+    <p class="vs">Tap a card to connect it or change its settings. All of them are optional.</p>
+    <div class="tabs" data-tabs="accounts"><button type="button" data-sub="trackers">Trackers</button><button type="button" data-sub="lists">Lists</button><button type="button" data-sub="playback">Playback</button></div>
+    <div class="tabpanel stack" data-panel="accounts:trackers">
     <details class="acct" id="card-anilist" style="--g1:#0f2a44;--g2:#02a9ff">
       <summary><div class="acct-name">AniList</div><div class="acct-status" id="status-anilist"><span class="dot"></span><span class="txt">Not connected</span></div><span class="mark">AL</span><span class="chev"></span></summary>
       <div class="acct-body">
@@ -201,7 +280,6 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {}, profile
         </details>
       </div>
     </details>
-
     <details class="acct" id="card-mal" style="--g1:#1d3170;--g2:#2e51a2">
       <summary><div class="acct-name">MyAnimeList</div><div class="acct-status" id="status-mal"><span class="dot"></span><span class="txt">Not connected</span></div><span class="mark">MAL</span><span class="chev"></span></summary>
       <div class="acct-body">
@@ -216,7 +294,6 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {}, profile
         </details>
       </div>
     </details>
-
     <details class="acct" id="card-simkl" style="--g1:#101010;--g2:#2b2b2b">
       <summary><div class="acct-name">SIMKL</div><div class="acct-status" id="status-simkl"><span class="dot"></span><span class="txt">Not connected</span></div><span class="mark">S</span><span class="chev"></span></summary>
       <div class="acct-body">
@@ -236,7 +313,6 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {}, profile
         </details>
       </div>
     </details>
-
     <details class="acct" id="card-wetrakr" style="--g1:#4c1d95;--g2:#0ea5a4">
       <summary><div class="acct-name">WeTrakr</div><div class="acct-status" id="status-wetrakr"><span class="dot"></span><span class="txt">Not connected</span></div><span class="mark">W</span><span class="chev"></span></summary>
       <div class="acct-body">
@@ -250,7 +326,8 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {}, profile
         <div class="check" id="check-wetrakr"></div>
       </div>
     </details>
-
+    </div>
+    <div class="tabpanel stack" data-panel="accounts:lists">
     <details class="acct" id="card-mdblist" style="--g1:#1e3a6e;--g2:#3a6db0">
       <summary><div class="acct-name">MDBList</div><div class="acct-status" id="status-mdblist"><span class="dot"></span><span class="txt">Not connected</span></div><span class="mark">M</span><span class="chev"></span></summary>
       <div class="acct-body">
@@ -270,22 +347,6 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {}, profile
         <div class="pin" id="mdbStatus" hidden></div>
       </div>
     </details>
-  </div>
-
-  <h2>More sources</h2>
-  <p class="sub">Optional extras.</p>
-  <div class="stack">
-    <details class="acct" id="card-torbox" style="--g1:#05140d;--g2:#127a4c">
-      <summary><div class="acct-name">TorBox</div><div class="acct-status" id="status-torbox"><span class="dot"></span><span class="txt">Not connected</span></div><span class="mark">T</span><span class="chev"></span></summary>
-      <div class="acct-body">
-        <p class="hint">Plays what is already in your TorBox library: when you open an episode, matching files from your downloads are offered. Nothing is searched for or added. Key: <a href="https://torbox.app/settings" target="_blank" rel="noopener">torbox.app/settings</a>, API key.</p>
-        <label for="torboxKey">API key</label>
-        <input type="password" id="torboxKey" autocomplete="off">
-        <label class="tick"><input type="checkbox" id="torboxStreams"> Offer my TorBox files when I open an episode</label>
-        <div class="check" id="check-torbox"></div>
-      </div>
-    </details>
-
     <details class="acct" id="card-tvdb" style="--g1:#123524;--g2:#3c8d5a">
       <summary><div class="acct-name">TVDB</div><div class="acct-status" id="status-tvdb"><span class="dot"></span><span class="txt">Not connected</span></div><span class="mark">TV</span><span class="chev"></span></summary>
       <div class="acct-body">
@@ -299,8 +360,42 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {}, profile
         <div class="check" id="check-tvdb"></div>
       </div>
     </details>
+    </div>
+    <div class="tabpanel stack" data-panel="accounts:playback">
+    <details class="acct" id="card-torbox" style="--g1:#05140d;--g2:#127a4c">
+      <summary><div class="acct-name">TorBox</div><div class="acct-status" id="status-torbox"><span class="dot"></span><span class="txt">Not connected</span></div><span class="mark">T</span><span class="chev"></span></summary>
+      <div class="acct-body">
+        <p class="hint">Plays what is already in your TorBox library: when you open an episode, matching files from your downloads are offered. Nothing is searched for or added. Key: <a href="https://torbox.app/settings" target="_blank" rel="noopener">torbox.app/settings</a>, API key.</p>
+        <label for="torboxKey">API key</label>
+        <input type="password" id="torboxKey" autocomplete="off">
+        <label class="tick"><input type="checkbox" id="torboxStreams"> Offer my TorBox files when I open an episode</label>
+        <div class="check" id="check-torbox"></div>
+      </div>
+    </details>
+    </div>
+  </section>
 
-    <details class="acct" id="card-ext" style="--g1:#3a1430;--g2:#b0306a">
+  <section class="view" data-view="rows">
+    <div class="eyebrow">Home screen</div>
+    <h1 class="vt">Rows</h1>
+    <p class="vs">Choose which rows appear in Nuvio and Stremio, and in what order.</p>
+    <div class="tabs" data-tabs="rows"><button type="button" data-sub="mine">Your rows <span class="count" id="rowCount"></span></button><button type="button" data-sub="add">Add rows</button></div>
+    <div class="tabpanel" data-panel="rows:mine">
+      <div class="check" id="check-byw" style="margin:0 0 10px"></div>
+      <div class="panel"><ul class="rows" id="rows"></ul></div>
+    </div>
+    <div class="tabpanel" data-panel="rows:add">
+      <input type="search" class="lib-search" id="libSearch" placeholder="Search rows, for example Top Rated" autocomplete="off">
+      <div class="panel" id="lib"></div>
+    </div>
+  </section>
+
+  <section class="view" data-view="addons">
+    <div class="eyebrow">Import</div>
+    <h1 class="vt">Other addons</h1>
+    <p class="vs">Bring in catalogs from other catalog addons. Their rows show up under Rows, Add rows.</p>
+    <div class="stack">
+    <details class="acct" id="card-ext" open style="--g1:#3a1430;--g2:#b0306a">
       <summary><div class="acct-name">Other addons</div><div class="acct-status" id="status-ext"><span class="dot"></span><span class="txt">Nothing imported</span></div><span class="mark">+</span><span class="chev"></span></summary>
       <div class="acct-body">
         <p class="hint">Import the catalogs of any other catalog addon, for example Xperience, Cinemeta or an MDBList addon. Paste its manifest link and tap Add. Each addon gets its own group under "Add rows"; anime-looking catalogs are switched on for you.</p>
@@ -315,21 +410,15 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {}, profile
         <p class="hint" style="margin:6px 0 0">Also serves each addon's filter-only catalogs (for example Prime Video or Top Rated by genre), so Nuvio collection tiles built on them keep working. They never appear as rows. If Xperience goes down, built-in equivalents and a daily saved copy take over.</p>
       </div>
     </details>
-  </div>
+    </div>
+  </section>
 
-  <h2>Your rows <span class="count" id="rowCount"></span></h2>
-  <p class="sub">They appear in the app in this order. Use the arrows to move them.</p>
-  <div class="check" id="check-byw" style="margin:0 0 10px"></div>
-  <div class="panel"><ul class="rows" id="rows"></ul></div>
-
-  <h2>Add rows</h2>
-  <p class="sub">Grouped by source. Tap + to add a row to the end of your rows.</p>
-  <input type="search" class="lib-search" id="libSearch" placeholder="Search rows, for example Top Rated" autocomplete="off">
-  <div class="panel" id="lib"></div>
-
-  <h2>Display</h2>
-  <details class="panel">
-    <summary>Titles, IDs and details pages</summary>
+  <section class="view" data-view="settings">
+    <div class="eyebrow">Preferences</div>
+    <h1 class="vt">Settings</h1>
+    <p class="vs">How titles and details appear, and this page itself.</p>
+    <div class="card">
+      <div class="ctitle">Display</div>
     <div class="opts">
       <div class="opt">
         <div class="title">Titles</div>
@@ -349,19 +438,20 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {}, profile
         <label><input type="checkbox" id="showAdult"> Include adult (18+) titles</label>
       </div>
     </div>
-  </details>
-
-  <div class="install">
-    <div class="bar">
-      <div class="btns one" id="btns">
-        <button type="button" class="primary" id="saveBtn">Save and get my link</button>
-        <button type="button" id="nuvioBtn" hidden>Nuvio</button>
-        <a class="btn" id="installStremio" href="#" hidden>Stremio</a>
-      </div>
-      <div class="foot"><div class="url" id="url">Your install link appears here once saved.</div><a id="copyUrl" href="#" hidden>Copy</a><a id="showCode" href="#" hidden>Edit code</a><a id="installWeb" href="#" target="_blank" rel="noopener" hidden>Web</a></div>
-      ${encrypted ? '' : '<div class="note">Your keys are stored inside this link. Treat it like a password and do not share it.</div>'}
     </div>
-  </div>
+    <div class="card">
+      <div class="ctitle">Use this page as an app</div>
+      <p class="hint" id="appHint">On iPhone: open this page in Safari, tap Share, then Add to Home Screen. It opens full screen with its own icon. The app keeps its own storage, so it asks for your edit code once.</p>
+    </div>
+    <div class="card" id="codeCard" hidden>
+      <div class="ctitle">Edit code</div>
+      <p class="hint">Needed to change these settings from another phone, browser or the home screen app.</p>
+      <div class="row"><button type="button" id="showCode2">Show my edit code</button><a class="btn" href="/configure">Start new settings</a></div>
+    </div>
+  </section>
+
+  <div class="savebar" id="saveBar" hidden><span id="saveText">Unsaved changes</span><button type="button" class="primary" id="saveBtn">Save</button></div>
+  <nav class="bottom"><button type="button" data-go="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11.5 12 4l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg><span>Home</span></button><button type="button" data-go="accounts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></svg><span>Accounts</span></button><button type="button" data-go="rows"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="4" rx="1.5"/><rect x="3" y="10" width="18" height="4" rx="1.5"/><rect x="3" y="16" width="18" height="4" rx="1.5"/></svg><span>Rows</span></button><button type="button" data-go="addons"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><path d="M17 13v8M13 17h8"/></svg><span>Addons</span></button><button type="button" data-go="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg><span>Settings</span></button></nav>
 </main>
 <div class="overlay" id="codeBox" hidden>
   <div class="modal">
@@ -451,15 +541,50 @@ window.__start = (CFG, EDIT_CODE) => {
   function openCard(svc) {
     const card = $('card-' + svc);
     if (!card) return;
+    const where = CARD_PLACE[svc] || ['accounts', 'trackers'];
+    go(where[0], where[1]);
     card.open = true;
     card.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
+
+  // ---- screens and sub-tabs (#view or #view/sub in the address) -------------
+  const CARD_PLACE = { anilist: ['accounts', 'trackers'], mal: ['accounts', 'trackers'], simkl: ['accounts', 'trackers'], wetrakr: ['accounts', 'trackers'],
+    mdblist: ['accounts', 'lists'], tvdb: ['accounts', 'lists'], torbox: ['accounts', 'playback'], ext: ['addons'] };
+  function go(view, sub, noHash) {
+    if (!document.querySelector('.view[data-view="' + view + '"]')) view = 'home';
+    document.querySelectorAll('.view').forEach((v) => v.classList.toggle('on', v.dataset.view === view));
+    document.querySelectorAll('nav.bottom button').forEach((b) => b.classList.toggle('on', b.dataset.go === view));
+    const tabs = document.querySelector('.tabs[data-tabs="' + view + '"]');
+    if (tabs) {
+      const subs = [...tabs.querySelectorAll('button')].map((b) => b.dataset.sub);
+      if (!subs.includes(sub)) sub = tabs.dataset.last || subs[0];
+      tabs.dataset.last = sub;
+      tabs.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.sub === sub));
+      document.querySelectorAll('[data-panel^="' + view + ':"]').forEach((pnl) => pnl.classList.toggle('on', pnl.dataset.panel === view + ':' + sub));
+    }
+    if (!noHash) history.replaceState(null, '', '#' + view + (tabs ? '/' + sub : ''));
+    window.scrollTo(0, 0);
+  }
+  document.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => go(b.dataset.go)));
+  document.querySelectorAll('.tabs').forEach((t) => t.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => go(t.dataset.tabs, b.dataset.sub))));
+  const SUMMARY = [['anilist', 'AniList'], ['mal', 'MyAnimeList'], ['simkl', 'Simkl'], ['wetrakr', 'WeTrakr'], ['mdblist', 'MDBList'], ['torbox', 'TorBox'], ['tvdb', 'TVDB'], ['ext', 'Other addons']];
+  for (const [svc, name] of SUMMARY) {
+    const card = $('card-' + svc);
+    const li = document.createElement('li');
+    li.innerHTML = '<span class="sw"></span><span class="nm"></span><span class="st" id="sum-' + svc + '"><span class="dot"></span><span class="t">Not connected</span></span>';
+    li.querySelector('.sw').setAttribute('style', card ? card.getAttribute('style') : '');
+    li.querySelector('.nm').textContent = name;
+    li.onclick = () => openCard(svc);
+    $('sumAccounts').appendChild(li);
+  }
+  { const [v, sub] = (location.hash.slice(1) || 'home').split('/'); go(v, sub, true); }
 
   function renderRows() {
     const ul = $('rows');
     ul.innerHTML = '';
     const mine = order.filter((id) => enabled.has(id) && CATS.some((c) => c.id === id));
-    $('rowCount').textContent = mine.length ? mine.length + ' on' : '';
+    $('rowCount').textContent = mine.length ? '(' + mine.length + ')' : '';
+    $('sumRowCount').textContent = mine.length;
     if (!mine.length) {
       ul.innerHTML = '<li class="empty">No rows yet. Add some below.</li>';
       return;
@@ -475,7 +600,7 @@ window.__start = (CFG, EDIT_CODE) => {
       li.querySelector('.name').textContent = rowName(c);
       const meta = li.querySelector('.meta');
       meta.textContent = sourceName(c) + ' · ' + typeLabel(c);
-      if (!ok) { li.className = 'idle'; const w = document.createElement('span'); w.className = 'warn'; w.textContent = 'Not shown yet: ' + needText(c).replace(/^Needs/, 'needs'); meta.appendChild(w); }
+      if (!ok) { li.className = 'idle'; const w = document.createElement('span'); w.className = 'warn'; w.textContent = 'Not shown yet: ' + (c.needs && c.needs.length > 2 ? 'connect AniList, MAL, Simkl or WeTrakr' : needText(c).replace(/^Needs/, 'needs')); meta.appendChild(w); }
       const [up, down, rm] = li.querySelectorAll('button');
       up.disabled = idx === 0;
       down.disabled = idx === mine.length - 1;
@@ -590,13 +715,20 @@ window.__start = (CFG, EDIT_CODE) => {
     const btn = $('saveBtn');
     if (profileId) {
       manifestUrl = location.origin + '/p.' + profileId + '/manifest.json';
-      $('btns').className = 'btns three';
-      $('copyUrl').hidden = false; $('nuvioBtn').hidden = false; $('installStremio').hidden = false; $('installWeb').hidden = false; $('showCode').hidden = !editCode;
       $('url').textContent = manifestUrl;
+      $('installHint').textContent = 'Your permanent link. Saved changes reach your apps by themselves.';
+      $('installBtns').hidden = false; $('installLinks').hidden = false;
+      $('showCode').hidden = !editCode; $('codeCard').hidden = !editCode;
       $('installStremio').href = manifestUrl.replace(/^https?:/, 'stremio:');
       $('installWeb').href = 'https://web.stremio.com/#/addons?addon=' + encodeURIComponent(manifestUrl);
-      if (!saving) { btn.textContent = dirty ? 'Save' : 'Saved ✓'; btn.disabled = !dirty; btn.className = dirty ? 'primary' : ''; }
+      if (!saving) {
+        $('saveBar').hidden = !dirty;
+        $('saveText').textContent = 'Unsaved changes';
+        btn.textContent = 'Save'; btn.disabled = false;
+      }
     } else if (!saving) {
+      $('saveBar').hidden = false;
+      $('saveText').textContent = 'Not saved yet';
       btn.textContent = 'Save and get my link'; btn.disabled = false;
     }
   }
@@ -613,6 +745,7 @@ window.__start = (CFG, EDIT_CODE) => {
   }
   function showCodeBox() { $('codeText').textContent = editCode; $('codeBox').hidden = false; }
   $('showCode').onclick = (e) => { e.preventDefault(); showCodeBox(); };
+  $('showCode2').onclick = showCodeBox;
   $('codeDone').onclick = () => { $('codeBox').hidden = true; };
   $('codeCopy').onclick = async () => { try { await navigator.clipboard.writeText(editCode); toast('Code copied'); } catch { toast('Select the code and copy it', true); } };
   $('saveBtn').onclick = async () => {
@@ -624,7 +757,8 @@ window.__start = (CFG, EDIT_CODE) => {
         const d = await post('/api/profile/create', { config });
         profileId = d.id; editCode = d.code;
         store.set('ac-edit-' + profileId, editCode);
-        history.replaceState(null, '', '/p.' + profileId + '/configure');
+        history.replaceState(null, '', '/p.' + profileId + '/configure' + location.hash);
+        const ml = document.querySelector('link[rel=manifest]'); if (ml) ml.href = '/p.' + profileId + '/app.webmanifest';
         savedSnap = JSON.stringify(config);
         saving = false; refreshInstall();
         showCodeBox();
@@ -632,6 +766,7 @@ window.__start = (CFG, EDIT_CODE) => {
         await post('/api/profile/save', { id: profileId, code: editCode, config });
         savedSnap = JSON.stringify(config);
         toast('Saved. Your apps get the changes on their next refresh.');
+        $('saveBar').hidden = true;
       }
     } catch (e) {
       toast(e.message, true);
@@ -805,6 +940,8 @@ window.__start = (CFG, EDIT_CODE) => {
     byw: ['anilistUser', 'anilistToken', 'malUser', 'simklToken', 'simklRefresh', 'simklClientId', 'wetrakrConn'],
   };
   function setStatus(svc, state, text) {
+    const sum = $('sum-' + svc);
+    if (sum) { sum.className = 'st ' + state; sum.querySelector('.t').textContent = text; }
     const el = $('status-' + svc);
     if (!el) return;
     el.className = 'acct-status ' + state;

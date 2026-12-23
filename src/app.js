@@ -17,6 +17,7 @@ import { mdblistCatalog, mdbMyLists, mdbListInfo, parseListRef, verifyMdblist } 
 import { backupCatalog, backupSources, saveBackup } from './backup.js';
 import { deviceStart, devicePoll } from './simkl-auth.js';
 import { renderConfigure } from './configure-page.js';
+import { ICON_180, ICON_512 } from './icons.js';
 import { profileIdOf, loadProfile, createProfile, readProfileForEdit, saveProfile } from './profiles.js';
 import { isExternalId, parseExternalId, externalCatalog, findExternal, listRemoteCatalogs, validManifestUrl } from './providers/external.js';
 import { LOGO_SVG } from './logo.js';
@@ -35,7 +36,7 @@ const PROVIDERS = {
 const USER_LIST_KEYS = new Set(['watching', 'planning', 'plan_to_watch', 'plantowatch']);
 
 function send(res, status, body, headers = {}) {
-  const isString = typeof body === 'string';
+  const isString = typeof body === 'string' || Buffer.isBuffer(body);
   res.writeHead(status, {
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Headers': '*',
@@ -215,6 +216,19 @@ export async function handle(req, res) {
     if (req.method === 'OPTIONS') return send(res, 204, '');
     if (path === '/') return send(res, 302, '', { Location: '/configure' });
     if (path === '/health') return send(res, 200, { ok: true });
+    if (path === '/app-icon-180.png' || path === '/app-icon-512.png') {
+      return send(res, 200, path.includes('180') ? ICON_180 : ICON_512, { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=604800' });
+    }
+    // Web app manifest for "Add to Home Screen": opens your own settings page full screen.
+    const appManifest = path.match(/^(?:\/(p\.[A-Za-z0-9_-]{12}))?\/app\.webmanifest$/);
+    if (appManifest) {
+      const start = appManifest[1] ? `/${appManifest[1]}/configure` : '/configure';
+      return send(res, 200, {
+        name: 'Anime Catalogs', short_name: 'Anime Catalogs', start_url: start, scope: '/', display: 'standalone',
+        background_color: '#0b0a10', theme_color: '#0b0a10',
+        icons: [{ src: '/app-icon-180.png', sizes: '180x180', type: 'image/png' }, { src: '/app-icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' }],
+      }, { 'Content-Type': 'application/manifest+json', 'Cache-Control': 'public, max-age=3600' });
+    }
     if (path === '/logo.svg') return send(res, 200, LOGO_SVG, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'public, max-age=86400' });
 
     // Configure page helpers
@@ -274,7 +288,7 @@ export async function handle(req, res) {
           ? { ok: true, message: 'Because you watched rows: ' + titles.join(' · ') }
           : linked
             ? { ok: false, message: 'Because you watched rows: no watched titles found on the linked account yet' }
-            : { ok: true, message: 'Because you watched rows: link an account above to turn them on' };
+            : { ok: true, message: 'Because you watched rows: connect an account under Accounts to turn them on' };
         return send(res, 200, result, { 'Cache-Control': 'no-store' });
       }
       const fn = VERIFY[body.service];
