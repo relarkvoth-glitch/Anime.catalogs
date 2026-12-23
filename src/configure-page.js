@@ -157,6 +157,12 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {}, profile
   ul.extlist .n b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   ul.extlist .n span { font-size: 12px; color: var(--muted); }
   ul.extlist .n span.bad { color: var(--bad); }
+  #nvCollList li { cursor: default; gap: 8px; }
+  #nvCollList .cn { flex: 1; min-width: 0; }
+  #nvCollList .cn b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #nvCollList .cn span { font-size: 12px; color: var(--muted); }
+  #nvCollList button { padding: 7px 10px; font-size: 12px; }
+  #nvCollList .rm { color: var(--bad); background: transparent; border: 1px solid var(--line); }
   #nvProfiles label { display: flex; gap: 10px; align-items: center; color: var(--text); font-size: 15px; margin: 0; padding: 10px 12px; background: #0f0e15; border-radius: 12px; margin-bottom: 8px; }
   #nvProfiles label small { color: var(--muted); font-size: 12px; margin-left: auto; text-align: right; }
   .swatchdot { width: 14px; height: 14px; border-radius: 50%; flex: none; }
@@ -550,7 +556,10 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {}, profile
       <div class="err" id="nvErr2"></div>
       <div class="row" style="margin-top:14px"><button type="button" id="nvClose">Close</button><button type="button" class="primary" id="nvPush" disabled>Add to Nuvio</button></div>
       <div id="nvColl" hidden style="margin-top:18px;border-top:1px solid var(--line);padding-top:14px">
-        <h3 style="font-size:17px;margin:0 0 6px">Anime collection</h3>
+        <h3 style="font-size:17px;margin:0 0 6px">Collections in <span id="nvCollProfile">this profile</span></h3>
+        <p style="margin:0 0 8px">What Nuvio has saved for this profile. Changes here go straight to your Nuvio account.</p>
+        <ul class="sumlist" id="nvCollList"></ul>
+        <h3 style="font-size:17px;margin:16px 0 6px">Anime collection</h3>
         <p style="margin:0 0 10px">Adds a collection to this profile's home screen, with one folder per row, in your order. Your other collections stay as they are.</p>
         <label class="tick" style="margin:0 0 6px"><input type="checkbox" id="nvPin" checked> Pin it to the top of the home screen</label>
         <label style="display:flex;justify-content:space-between;align-items:center;color:var(--text);font-size:14px;margin:6px 0">Folders
@@ -1221,6 +1230,7 @@ window.__start = (CFG, EDIT_CODE) => {
       $('nvState').textContent = shared + 'Your permanent link is already installed in this profile. Saved changes reach Nuvio by themselves; close and reopen Nuvio to see them.';
       $('nvPush').textContent = 'Installed ✓';
       $('nvColl').hidden = false;
+      nvListCollections();
       return;
     }
     $('nvColl').hidden = true;
@@ -1255,6 +1265,7 @@ window.__start = (CFG, EDIT_CODE) => {
       $('nvState').textContent = 'Done. Anime Catalogs is in this profile with ' + (after.length - 1) + (after.length === 2 ? ' other addon.' : ' other addons.') + ' Close Nuvio completely and open it again to see your rows.';
       $('nvPush').textContent = 'Installed ✓';
       $('nvColl').hidden = false;
+      nvListCollections();
     } catch (e) {
       $('nvState').textContent = '';
       $('nvErr2').textContent = e.message;
@@ -1265,6 +1276,47 @@ window.__start = (CFG, EDIT_CODE) => {
   const EMOJI = [[/new episode/i, '🆕'], [/coming|upcoming|next season/i, '⏳'], [/movie/i, '🎬'], [/because you watched/i, '💡'], [/watching/i, '▶️'], [/plan/i, '📌'],
     [/trend/i, '🔥'], [/season/i, '🌸'], [/top|best|rated/i, '⭐'], [/popular/i, '👑'], [/ghibli/i, '🍃'], [/movie/i, '🎬'], [/isekai/i, '🌀'], [/romance/i, '💗'], [/torbox/i, '📦']];
   const emojiFor = (name) => (EMOJI.find(([re]) => re.test(name)) || [0, '📺'])[1];
+  // Collections manager: what is really saved in the chosen profile.
+  const nvPick = () => nv.profiles.find((p) => String(p.profile_index) === String(store.get('ac-nuvio-profile'))) || nv.profiles[0];
+  async function nvPullCollections(pidx) {
+    const pulled = (await nvFetch('/rest/v1/rpc/sync_pull_collections', { method: 'POST', body: JSON.stringify({ p_profile_id: pidx }) })) || [];
+    return pulled[0] && Array.isArray(pulled[0].collections_json) ? pulled[0].collections_json : [];
+  }
+  async function nvPushCollections(pidx, list) {
+    await nvFetch('/rest/v1/rpc/sync_push_collections', { method: 'POST', body: JSON.stringify({ p_profile_id: pidx, p_collections_json: list }) });
+  }
+  async function nvListCollections() {
+    const ul = $('nvCollList');
+    const pick = nvPick();
+    $('nvCollProfile').textContent = '"' + (pick.name || ('Profile ' + pick.profile_index)) + '"';
+    ul.innerHTML = '<li><span class="cn"><span>Loading…</span></span></li>';
+    let list;
+    try { list = await nvPullCollections(pick.profile_index); } catch (e) { ul.innerHTML = '<li><span class="cn"><span></span></span></li>'; ul.querySelector('span span').textContent = e.message; return; }
+    ul.innerHTML = '';
+    if (!list.length) { ul.innerHTML = '<li><span class="cn"><span>No collections in this profile.</span></span></li>'; }
+    for (const c of list) {
+      const li = document.createElement('li');
+      li.innerHTML = '<div class="cn"><b></b><span></span></div><button type="button" class="pinb"></button><button type="button" class="rm">Remove</button>';
+      li.querySelector('b').textContent = c.title || c.id;
+      li.querySelector('.cn span').textContent = (c.folders || []).length + ((c.folders || []).length === 1 ? ' folder' : ' folders') + (c.pinToTop ? ' · pinned to the top' : '') + (c.id === 'anime-catalogs' ? ' · made here' : '');
+      li.querySelector('.pinb').textContent = c.pinToTop ? 'Unpin' : 'Pin';
+      li.querySelector('.pinb').onclick = () => nvChangeCollection(c.id, (x) => ({ ...x, pinToTop: !x.pinToTop }));
+      li.querySelector('.rm').onclick = () => { if (confirm((window.__tr || ((x) => x))('Remove this collection from Nuvio?') + ' ' + (c.title || c.id))) nvChangeCollection(c.id, () => null); };
+      ul.appendChild(li);
+    }
+  }
+  async function nvChangeCollection(id, change) {
+    const st = $('nvCollState');
+    st.hidden = false; st.textContent = 'Sending…';
+    try {
+      const pidx = nvPick().profile_index;
+      const list = await nvPullCollections(pidx);
+      const next = list.map((x) => (x.id === id ? change(x) : x)).filter(Boolean);
+      await nvPushCollections(pidx, next);
+      st.textContent = 'Done. Close Nuvio completely (swipe it away) and open it again: it only reloads collections when it starts.';
+    } catch (e) { st.textContent = 'Could not change the collection: ' + e.message; }
+    await nvListCollections();
+  }
   async function nvCollection() {
     const st = $('nvCollState');
     st.hidden = false; st.textContent = 'Building the collection…';
@@ -1293,8 +1345,9 @@ window.__start = (CFG, EDIT_CODE) => {
       const had = existing.some((x) => x.id === 'anime-catalogs');
       const list = had ? existing.map((x) => (x.id === 'anime-catalogs' ? coll : x)) : (coll.pinToTop ? [coll, ...existing] : [...existing, coll]);
       await nvFetch('/rest/v1/rpc/sync_push_collections', { method: 'POST', body: JSON.stringify({ p_profile_id: pidx, p_collections_json: list }) });
-      st.textContent = (had ? 'Collection updated' : 'Collection created') + ' with ' + folders.length + ' folders' + ((n) => (n === 1 ? ', next to your other collection' : n > 1 ? ', next to your ' + n + ' other collections' : ''))(existing.length - (had ? 1 : 0)) + '. Close Nuvio completely and reopen it.';
+      st.textContent = (had ? 'Collection updated' : 'Collection created') + ' with ' + folders.length + ' folders' + ((n) => (n === 1 ? ', next to your other collection' : n > 1 ? ', next to your ' + n + ' other collections' : ''))(existing.length - (had ? 1 : 0)) + '. Close Nuvio completely (swipe it away) and open it again.';
       $('nvCollGo').textContent = 'Update collection';
+      nvListCollections();
     } catch (e) {
       st.textContent = 'Could not create the collection: ' + e.message;
     }
