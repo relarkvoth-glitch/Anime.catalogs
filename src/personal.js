@@ -129,9 +129,13 @@ query ($ids: [Int], $from: Int, $to: Int, $page: Int, $sort: [AiringSort]) {
   }
 }`;
 
-function when(ts, future) {
+function when(ts, future, fr) {
   const days = Math.round(Math.abs(ts * 1000 - Date.now()) / 86400e3);
-  const date = new Date(ts * 1000).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Europe/Brussels' });
+  const date = new Date(ts * 1000).toLocaleDateString(fr ? 'fr-BE' : 'en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Europe/Brussels' });
+  if (fr) {
+    if (future) return days <= 0 ? `aujourd'hui (${date})` : days === 1 ? `demain (${date})` : `${date}`;
+    return days <= 0 ? "aujourd'hui" : days === 1 ? 'hier' : `il y a ${days} jours`;
+  }
   if (future) return days <= 0 ? `today (${date})` : days === 1 ? `tomorrow (${date})` : `${date}`;
   return days <= 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`;
 }
@@ -165,10 +169,14 @@ export async function mineCatalog(key, extra, cfg, page = 0) {
   const slice = list.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
   const items = slice.map((s) => {
     const it = toItem(s.media, cfg);
-    const total = s.media.episodes ? ` of ${s.media.episodes}` : '';
-    const label = future ? `Episode ${s.episode}${total} airs ${when(s.airingAt, true)}` : `Episode ${s.episode}${total} aired ${when(s.airingAt, false)}`;
+    const fr = cfg.metaLang === 'fr';
+    const total = s.media.episodes ? (fr ? ` sur ${s.media.episodes}` : ` of ${s.media.episodes}`) : '';
+    const w = when(s.airingAt, future, fr);
+    const label = fr
+      ? (future ? `Épisode ${s.episode}${total} : ${w}` : `Épisode ${s.episode}${total} sorti ${w}`)
+      : (future ? `Episode ${s.episode}${total} airs ${w}` : `Episode ${s.episode}${total} aired ${w}`);
     it.description = `${label}.${it.description ? '\n\n' + it.description : ''}`;
-    it.releaseInfo = future ? `Ep ${s.episode} · ${when(s.airingAt, true)}` : `Ep ${s.episode} · ${when(s.airingAt, false)}`;
+    it.releaseInfo = `${fr ? 'Ép.' : 'Ep'} ${s.episode} · ${w}`;
     return it;
   });
   return { items, done: (page + 1) * PAGE_SIZE >= list.length };

@@ -144,6 +144,39 @@ function absoluteNumber(meta, season, episode) {
 
 // ---- streams ---------------------------------------------------------------------
 
+// Languages from release names: French dub (VF), French subs (VOSTFR), MULTI,
+// English subs (ENG or a known English fansub group), English dub.
+const EN_SUB_GROUPS = /\[(SubsPlease|Erai-raws|HorribleSubs|EMBER|Judas|ASW|Yameii|Anime Time|Cleo|SSA|DKB|Tsundere-Raws|ToonsHub|VARYG|Kawaiika-Raws)\]/i;
+export function langTags(text) {
+  const t = String(text || '').replace(/[._]/g, ' ');
+  const frSub = /\b(VOSTFR|SUBFRENCH|SUB ?FR|FR ?SUBS?|ST ?FR)\b/i.test(t);
+  const multi = /\bMULTI\b/i.test(t);
+  const frDub = /\b(VFF|VFQ|VFI|VF2?|TRUEFRENCH|FRENCH)\b/i.test(t);
+  const enDub = /\b(ENG ?DUB|DUBBED|DUB)\b/i.test(t) || /\bDUAL ?AUDIO\b/i.test(t);
+  const enSub = /\b(ENG|ENGLISH|EN ?SUBS?|SUBBED|MULTI ?SUBS?)\b/i.test(t) || EN_SUB_GROUPS.test(String(text || ''));
+  return { frSub, frDub, multi, enDub, enSub };
+}
+function langLabel(g) {
+  const out = [];
+  if (g.multi) out.push('MULTI');
+  if (g.frDub && !g.multi) out.push('🇫🇷 VF');
+  if (g.frSub) out.push('🇫🇷 VOSTFR');
+  if (g.enDub && !g.multi) out.push('🇬🇧 DUB');
+  if (g.enSub && !g.frSub && !g.frDub) out.push('🇬🇧 SUB');
+  return out.join(' · ');
+}
+// How well a file fits your preferences (higher is better) and whether it fits at all.
+export function langFit(g, cfg) {
+  let score = 0;
+  let ok = true;
+  if (cfg.tbAudio === 'fr') { if (g.frDub || g.multi) score += 4; else ok = false; }
+  if (cfg.tbAudio === 'en') { if (g.enDub || g.multi) score += 4; else ok = false; }
+  if (cfg.tbAudio === 'ja') { if ((g.frDub || g.enDub) && !g.multi) { score -= 3; ok = false; } else score += 1; }
+  if (cfg.tbSubs === 'fr') { if (g.frSub) score += 3; else if (g.multi) score += 1; else ok = ok && cfg.tbAudio === 'fr'; }
+  if (cfg.tbSubs === 'en') { if (g.enSub) score += 3; else if (g.multi) score += 1; else ok = false; }
+  return { score, ok };
+}
+
 export async function torboxStreams(type, id, cfg, playBase) {
   if (!cfg.torboxKey) return [];
   const parts = id.split(':');
@@ -188,10 +221,18 @@ export async function torboxStreams(type, id, cfg, playBase) {
     hits.splice(0, hits.length, ...best.values());
   }
   const rank = { '2160p': 4, '1080p': 3, '720p': 2, '576p': 1, '480p': 1 };
-  hits.sort((a, b) => (rank[quality(b.f.name)] || 0) - (rank[quality(a.f.name)] || 0) || b.f.size - a.f.size);
-  return hits.slice(0, 15).map(({ d, f }) => ({
-    name: `TorBox\n${quality(f.name) || 'Library'}`,
-    title: `${f.name}\n💾 ${human(f.size)}  📁 In your TorBox`,
+  for (const h of hits) {
+    h.g = langTags(`${h.d.name} ${h.f.path || ''} ${h.f.name}`);
+    h.fit = langFit(h.g, cfg);
+  }
+  hits.sort((a, b) => b.fit.score - a.fit.score || (rank[quality(b.f.name)] || 0) - (rank[quality(a.f.name)] || 0) || b.f.size - a.f.size);
+  // "Only my languages": keep matching files, unless none match.
+  let shown = hits;
+  if (cfg.tbOnly && (cfg.tbAudio !== 'any' || cfg.tbSubs !== 'any') && hits.some((h) => h.fit.ok)) shown = hits.filter((h) => h.fit.ok);
+  const fr = cfg.metaLang === 'fr';
+  return shown.slice(0, 15).map(({ d, f, g }) => ({
+    name: `TorBox\n${quality(f.name) || 'Library'}${langLabel(g) ? '\n' + langLabel(g) : ''}`,
+    title: `${f.name}\n💾 ${human(f.size)}  📁 ${fr ? 'Dans votre TorBox' : 'In your TorBox'}${langLabel(g) ? '  🗣 ' + langLabel(g) : ''}`,
     url: `${playBase}/torbox/play/${d.type}/${d.id}/${f.id}`,
     behaviorHints: { filename: f.name, videoSize: f.size, bingeGroup: `torbox-lib-${quality(f.name)}`, notWebReady: !/\.mp4$/i.test(f.name) },
   }));

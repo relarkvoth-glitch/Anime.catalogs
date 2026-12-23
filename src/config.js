@@ -180,6 +180,12 @@ export function normalizeConfig(raw = {}) {
   cfg.mdblistAnimeOnly = raw.mdblistAnimeOnly !== false;
   // Row filters (discovery rows only; your own lists are never filtered).
   cfg.hideSeen = raw.hideSeen === true;
+  // Titles and summaries in another language (TMDB), and row names in French.
+  if (['fr', 'es', 'de', 'it', 'pt'].includes(raw.metaLang)) cfg.metaLang = raw.metaLang;
+  // TorBox: preferred audio and subtitles, and whether to hide other files.
+  cfg.tbAudio = ['ja', 'fr', 'en'].includes(raw.tbAudio) ? raw.tbAudio : 'any';
+  cfg.tbSubs = ['fr', 'en'].includes(raw.tbSubs) ? raw.tbSubs : 'any';
+  cfg.tbOnly = raw.tbOnly === true;
   cfg.hideKids = raw.hideKids === true;
   const minScore = Number(raw.minScore);
   cfg.minScore = minScore >= 1 && minScore <= 9 ? Math.round(minScore * 2) / 2 : 0;
@@ -232,6 +238,37 @@ export function activeCatalogs(cfg) {
     .filter((c) => c && meetsNeeds(c, cfg));
 }
 
+// Row names in French (built-in rows; imported and your own rows keep their names
+// except for the usual words).
+export const FR_ROWS = {
+  'New episodes': 'Nouveaux épisodes', 'Coming this week': 'Cette semaine',
+  'AniList Trending': 'AniList · Tendances', 'AniList This Season': 'AniList · Cette saison', 'AniList Next Season': 'AniList · Saison prochaine',
+  'AniList All-Time Popular': 'AniList · Les plus populaires', 'AniList Top Rated': 'AniList · Les mieux notés', 'AniList Popular Movies': 'AniList · Films populaires',
+  'AniList Trending Movies': 'AniList · Films tendance', 'AniList Top Rated Movies': 'AniList · Films les mieux notés', 'AniList Airing Now': 'AniList · En diffusion',
+  'AniList Latest': 'AniList · Derniers sortis', 'AniList Latest Movies': 'AniList · Derniers films', 'AniList Upcoming': 'AniList · À venir', 'AniList Upcoming Movies': 'AniList · Films à venir',
+  'AniList Watching': 'AniList · En cours', 'AniList Planning': 'AniList · À regarder', 'Studio Ghibli': 'Studio Ghibli',
+  'MAL Top Airing': 'MAL · Top en diffusion', 'MAL Top Series': 'MAL · Top séries', 'MAL Top Movies': 'MAL · Top films', 'MAL Most Popular': 'MAL · Les plus populaires',
+  'MAL This Season': 'MAL · Cette saison', 'MAL Next Season': 'MAL · Saison prochaine', 'MAL Upcoming': 'MAL · À venir',
+  'MAL Watching': 'MAL · En cours', 'MAL Plan to Watch': 'MAL · À regarder', 'MAL Completed': 'MAL · Terminés',
+  'Simkl Trending This Week': 'Simkl · Tendances de la semaine', 'Simkl Trending Today': 'Simkl · Tendances du jour', 'Simkl Trending This Month': 'Simkl · Tendances du mois',
+  'Simkl Watching': 'Simkl · En cours', 'Simkl Plan to Watch': 'Simkl · À regarder', 'Simkl Completed': 'Simkl · Terminés',
+  'TVDB Top Anime': 'TVDB · Top anime', 'TVDB Anime Movies': 'TVDB · Films d\'anime',
+  'WeTrakr Popular Anime': 'WeTrakr · Anime populaires', 'WeTrakr Top Rated Anime': 'WeTrakr · Anime les mieux notés', 'WeTrakr Most Watched Anime': 'WeTrakr · Anime les plus vus',
+  'WeTrakr Popular Anime Movies': 'WeTrakr · Films d\'anime populaires', 'WeTrakr Watching': 'WeTrakr · En cours', 'WeTrakr Plan to Watch': 'WeTrakr · À regarder',
+  'WeTrakr Recently Watched': 'WeTrakr · Vus récemment', 'WeTrakr On Hold': 'WeTrakr · En pause',
+  'AniList Latest Series': 'AniList · Dernières séries', 'AniList Upcoming Series': 'AniList · Séries à venir',
+  'MAL Last Season': 'MAL · Saison dernière', 'MAL Most Anticipated': 'MAL · Les plus attendus', 'MAL This Season Movies': 'MAL · Films de la saison',
+  'Simkl Trending Movies': 'Simkl · Films tendance', 'TVDB Continuing Anime': 'TVDB · Anime en cours',
+  'MDBList Watchlist': 'MDBList · Ma liste', 'In my TorBox': 'Dans mon TorBox', 'Anime Search': 'Recherche anime',
+};
+export function frenchRowName(name) {
+  if (FR_ROWS[name]) return FR_ROWS[name];
+  return String(name)
+    .replace(/^Because you watched (.+)$/, 'Parce que vous avez regardé $1')
+    .replace(/^Because you watched$/, 'Parce que vous avez regardé')
+    .replace(/\(movies\)$/, '(films)').replace(/\(series\)$/, '(séries)');
+}
+
 export async function buildManifest(cfg, baseUrl) {
   const active = activeCatalogs(cfg);
   const names = active.some((c) => c.provider === 'byw') ? await bywNames(cfg) : [];
@@ -253,6 +290,7 @@ export async function buildManifest(cfg, baseUrl) {
   const catalogs = cfg.catalogs.map((id) => builtIn.get(id) || extByKey.get(id) || mdbById.get(id) || customById.get(id)).filter(Boolean);
   // Filter-only catalogs kept for collection tiles go last (never shown as rows).
   for (const [key, c] of extByKey) if (!cfg.catalogs.includes(key)) catalogs.push(c);
+  if (cfg.metaLang === 'fr') for (const c of catalogs) c.name = frenchRowName(c.name);
   const types = [...new Set(['series', 'movie', ...catalogs.map((c) => c.type)])];
   return {
     id: 'community.anime.catalogs',

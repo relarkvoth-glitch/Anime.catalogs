@@ -1,4 +1,5 @@
 import { ANILIST_GENRES, BUILDER_TAGS } from './providers/anilist.js';
+import { frClientScript } from './i18n-fr.js';
 // Server-rendered configure page. Everything runs in the browser except
 // /api/encode (turns the settings into the URL segment) and the Simkl PIN proxy.
 
@@ -185,6 +186,11 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {}, profile
   .preview span { display: block; font-size: 11px; color: var(--muted); margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .preview .msg { color: var(--muted); font-size: 13px; padding: 6px 0; }
   li.prevrow { display: block !important; padding: 0 !important; border-top: 0 !important; }
+  .pw { position: relative; display: block; flex: 1; min-width: 0; }
+  .pw input { padding-right: 48px; }
+  .pw .eye { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); background: transparent; color: var(--muted); padding: 8px 10px; border-radius: 8px; line-height: 0; }
+  .pw .eye svg { width: 20px; height: 20px; }
+  .pw .eye.on { color: var(--accent); }
   /* App shell */
   body { padding-bottom: calc(150px + env(safe-area-inset-bottom)); }
   main { padding-top: calc(10px + env(safe-area-inset-top)); }
@@ -394,6 +400,16 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {}, profile
         <label for="torboxKey">API key</label>
         <input type="password" id="torboxKey" autocomplete="off">
         <label class="tick"><input type="checkbox" id="torboxStreams"> Offer my TorBox files when I open an episode</label>
+        <div class="opt" style="margin-top:12px">
+          <label style="justify-content:space-between">Preferred audio
+            <select id="tbAudio" class="sel"><option value="any">Any</option><option value="ja">Japanese (original)</option><option value="fr">French (VF)</option><option value="en">English dub</option></select>
+          </label>
+          <label style="justify-content:space-between">Preferred subtitles
+            <select id="tbSubs" class="sel"><option value="any">Any</option><option value="fr">French (VOSTFR)</option><option value="en">English</option></select>
+          </label>
+          <label><input type="checkbox" id="tbOnly"> Only show files in my languages</label>
+          <p class="sub" style="margin:4px 0 0">Languages are read from file names (VF, VOSTFR, MULTI, ENG, known fansub groups) and shown on each file. Your languages come first. If no file matches, all of them stay visible.</p>
+        </div>
         <div class="check" id="check-torbox"></div>
       </div>
     </details>
@@ -448,12 +464,18 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {}, profile
     <h1 class="vt">Settings</h1>
     <p class="vs">How titles and details appear, and this page itself.</p>
     <div class="card">
+      <div class="ctitle">Language of this page</div>
+      <div class="seg" id="uiLangSeg"><button type="button" data-v="en">English</button><button type="button" data-v="fr">Français</button></div>
+    </div>
+    <div class="card">
       <div class="ctitle">Display</div>
     <div class="opts">
       <div class="opt">
-        <div class="title">Titles</div>
-        <label><input type="radio" name="titleLang" value="english"> English when available</label>
-        <label><input type="radio" name="titleLang" value="romaji"> Romaji</label>
+        <div class="title">Titles and summaries</div>
+        <label style="justify-content:space-between">Language
+          <select id="metaLangSel" class="sel"><option value="english">English</option><option value="romaji">Romaji (Japanese titles)</option><option value="fr">Français</option><option value="es">Español</option><option value="de">Deutsch</option><option value="it">Italiano</option><option value="pt">Português</option></select>
+        </label>
+        <p class="sub" style="margin:4px 0 0">Other languages come from TMDB. When a title has no translation, the English title and summary stay. In French, row names are in French too.</p>
       </div>
       <div class="opt">
         <div class="title">ID format</div>
@@ -578,6 +600,32 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {}, profile
 <script type="application/json" id="profileData">${safeJson(profile)}</script>
 <script type="application/json" id="builderData">${safeJson({ genres: ANILIST_GENRES, tags: BUILDER_TAGS, template })}</script>
 <script>
+${frClientScript()}
+</script>
+<script>
+// Eye button on every password field, to see what you type.
+(() => {
+  const EYE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+  const EYE_OFF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18"/><path d="M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6C3.8 8.4 2 12 2 12s3.5 7 10 7a9.6 9.6 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
+  document.querySelectorAll('input[type=password]').forEach((inp) => {
+    const wrap = document.createElement('span');
+    wrap.className = 'pw';
+    inp.parentNode.insertBefore(wrap, inp);
+    wrap.appendChild(inp);
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'eye'; b.innerHTML = EYE; b.title = 'Show';
+    b.setAttribute('aria-label', 'Show password');
+    b.onclick = () => {
+      const show = inp.type === 'password';
+      inp.type = show ? 'text' : 'password';
+      b.innerHTML = show ? EYE_OFF : EYE; b.classList.toggle('on', show);
+      b.title = show ? 'Hide' : 'Show';
+    };
+    wrap.appendChild(b);
+  });
+})();
+</script>
+<script>
 window.__start = (CFG, EDIT_CODE) => {
   const CATS = JSON.parse(document.getElementById('catalogData').textContent);
   const PROFILE = JSON.parse(document.getElementById('profileData').textContent);
@@ -596,7 +644,8 @@ window.__start = (CFG, EDIT_CODE) => {
 
   for (const f of FIELDS) if (CFG[f]) $(f).value = CFG[f];
   document.querySelector('input[name=idMode][value=' + (CFG.idMode || 'imdb') + ']').checked = true;
-  document.querySelector('input[name=titleLang][value=' + (CFG.titleLang || 'english') + ']').checked = true;
+  $('metaLangSel').value = CFG.metaLang || (CFG.titleLang === 'romaji' ? 'romaji' : 'english');
+  $('tbAudio').value = CFG.tbAudio || 'any'; $('tbSubs').value = CFG.tbSubs || 'any'; $('tbOnly').checked = !!CFG.tbOnly;
   $('showAdult').checked = !!CFG.showAdult;
   $('provideMeta').checked = CFG.provideMeta !== false;
   $('extTiles').checked = CFG.extTiles !== false;
@@ -866,7 +915,9 @@ window.__start = (CFG, EDIT_CODE) => {
       // Imported rows stay picked while their addon is still loading (or briefly down).
       catalogs: order.filter((id) => enabled.has(id) && (CATS.some((c) => c.id === id) || (id.startsWith('x.') && addons.some((a) => !a.tag || id.startsWith('x.' + a.tag + '~'))))),
       idMode: document.querySelector('input[name=idMode]:checked').value,
-      titleLang: document.querySelector('input[name=titleLang]:checked').value,
+      titleLang: $('metaLangSel').value === 'romaji' ? 'romaji' : 'english',
+      metaLang: ['fr', 'es', 'de', 'it', 'pt'].includes($('metaLangSel').value) ? $('metaLangSel').value : undefined,
+      tbAudio: $('tbAudio').value, tbSubs: $('tbSubs').value, tbOnly: $('tbOnly').checked,
       showAdult: $('showAdult').checked,
       provideMeta: $('provideMeta').checked,
       extTiles: $('extTiles').checked,
@@ -918,6 +969,11 @@ window.__start = (CFG, EDIT_CODE) => {
     t.textContent = text; t.classList.toggle('bad', !!bad); t.classList.add('show');
     clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 3200);
   }
+  // Language of this page (stored on this device).
+  $('uiLangSeg').querySelectorAll('button').forEach((b) => {
+    b.classList.toggle('on', b.dataset.v === (window.__uiLang || 'en'));
+    b.onclick = () => { if (b.dataset.v === window.__uiLang) return; try { localStorage.setItem('ac-ui-lang', b.dataset.v); } catch {} location.reload(); };
+  });
   async function post(url, body) {
     const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const d = await r.json().catch(() => ({}));
@@ -974,13 +1030,16 @@ window.__start = (CFG, EDIT_CODE) => {
   $('bType').querySelectorAll('button').forEach((b) => (b.onclick = () => setType(b.dataset.v)));
   function autoName() {
     if (nameTouched) return;
-    const parts = [];
-    const sort = { trending: 'Trending', popular: 'Popular', score: 'Top rated', newest: 'New' }[$('bSort').value];
-    const what = [$('bTag').value, $('bGenre').value].filter(Boolean).join(' ') || 'anime';
-    parts.push(sort, what + (bType === 'movie' ? ' movies' : ''));
+    const fr = window.__uiLang === 'fr';
+    const opt = (id) => ($(id).value ? $(id).selectedOptions[0].textContent : '');
+    const sort = (fr ? { trending: 'Tendances', popular: 'Populaires', score: 'Mieux notés', newest: 'Nouveautés' } : { trending: 'Trending', popular: 'Popular', score: 'Top rated', newest: 'New' })[$('bSort').value];
+    const what = [opt('bTag'), opt('bGenre')].filter(Boolean).join(' ');
+    const parts = fr
+      ? [sort, (what ? what.toLowerCase() : 'anime') + (bType === 'movie' ? ' (films)' : '')]
+      : [sort, (what || 'anime') + (bType === 'movie' ? ' movies' : '')];
     const w = $('bWhen').value;
-    if (w === 'season') parts.push('this season');
-    if (w === 'next') parts.push('next season');
+    if (w === 'season') parts.push(fr ? 'de la saison' : 'this season');
+    if (w === 'next') parts.push(fr ? 'de la saison prochaine' : 'next season');
     if (w === 'year' && $('bYear').value) parts.push('(' + $('bYear').value + ')');
     $('bName').value = parts.join(' ');
   }
@@ -1341,7 +1400,7 @@ window.__start = (CFG, EDIT_CODE) => {
     $('simklPin').hidden = true;
     refreshSimklButtons(); renderCats(); update(); runCheck('simkl'); runCheck('byw');
   };
-  document.querySelectorAll('input[name=idMode], input[name=titleLang], #showAdult, #provideMeta, #extTiles, #torboxStreams, #mdblistAnimeOnly, #hideSeen, #hideKids, #minScore').forEach((el) => el.addEventListener('change', update));
+  document.querySelectorAll('input[name=idMode], #metaLangSel, #tbAudio, #tbSubs, #tbOnly, #showAdult, #provideMeta, #extTiles, #torboxStreams, #mdblistAnimeOnly, #hideSeen, #hideKids, #minScore').forEach((el) => el.addEventListener('change', update));
 
   $('copyUrl').onclick = async (e) => {
     if (e) e.preventDefault();
@@ -1536,7 +1595,7 @@ window.__start = (CFG, EDIT_CODE) => {
     const res = await mdbFetch({});
     if (!res) return;
     for (const l of res.lists) addMdbList(l, false);
-    res.say('ok', res.lists.length ? res.lists.length + ' lists added to the catalog list below (unticked). Tick the ones you want.' : 'You have no lists on MDBList yet.');
+    res.say('ok', res.lists.length ? res.lists.length + ' lists added under Rows, Add rows, MDBList lists. Switch on the ones you want.' : 'You have no lists on MDBList yet.');
     renderCats(); update();
   };
   $('mdbAdd').onclick = async () => {
@@ -1544,7 +1603,7 @@ window.__start = (CFG, EDIT_CODE) => {
     if (!res) return;
     for (const l of res.lists) addMdbList(l, true);
     $('mdbUrl').value = '';
-    res.say('ok', 'Added "' + res.lists[0].name + '" (ticked, at the bottom of the catalog list).');
+    res.say('ok', 'Added "' + res.lists[0].name + '" at the end of your rows.');
     renderCats(); update();
   };
 

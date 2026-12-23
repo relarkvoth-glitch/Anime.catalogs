@@ -25,6 +25,7 @@ import { mineCatalog, filterMask, filtersOn, idsOfMetaId } from './personal.js';
 import { anilistCustom } from './providers/anilist.js';
 import { wetrakrQuota } from './providers/wetrakr.js';
 import { loadBackup } from './backup.js';
+import { localizeMetas, localizeMeta } from './translate.js';
 import { saveTemplate, loadTemplate } from './profiles.js';
 
 const PROVIDERS = {
@@ -134,7 +135,8 @@ async function collect(def, extra, cfg) {
     });
     if (done || !items.length) break;
   }
-  return out.slice(skip, want);
+  const page = out.slice(skip, want);
+  return cfg.metaLang ? localizeMetas(page, cfg.metaLang) : page;
 }
 
 // Imported catalog: live from the imported addon, else a native stand-in
@@ -166,7 +168,8 @@ async function handleExternal(res, rawCfg, type, id, extraStr) {
   if (!found && !(rawCfg.extTiles && nativeFor(remoteId))) return empty();
   const extra = parseExtra(extraStr);
   // Row filters apply to imported rows too.
-  const filtered = async (metas) => {
+  const filtered = async (input) => {
+    const metas = rawCfg.metaLang ? await localizeMetas(input, rawCfg.metaLang) : input;
     if (!filtersOn(rawCfg)) return metas;
     const keep = await filterMask(metas.map((m) => ({ ids: idsOfMetaId(m.id) || {}, genres: m.genres })), effectiveConfig(rawCfg));
     return metas.filter((_, i) => keep[i]);
@@ -480,7 +483,7 @@ export async function handle(req, res) {
       } catch {
         return send(res, 400, { error: 'Invalid config in URL' });
       }
-      const meta = await getMeta(decodeURIComponent(mType), decodeURIComponent(mId), mCfg);
+      const meta = await localizeMeta(await getMeta(decodeURIComponent(mType), decodeURIComponent(mId), mCfg), mCfg.metaLang);
       return send(res, 200, { meta }, { 'Cache-Control': meta ? 'public, max-age=21600, s-maxage=21600' : 'public, max-age=300' });
     }
 

@@ -127,3 +127,10 @@ The settings page can add the addon to a Nuvio profile through Nuvio's public AP
 - **Anime collection in Nuvio**: the Send to Nuvio window can write a collection (`sync_push_collections`) with one folder per row, keeping the profile's other collections.
 - Saved-settings links get short CDN caching (5 minutes) so changes reach the apps quickly.
 
+## Languages
+
+- **Page language**: English or French (Settings, Language of this page; defaults to the phone's language). The French version is applied in the browser by `src/i18n-fr.js`, which translates every text, including text added later.
+- **Titles and summaries** (`metaLang`: fr, es, de, it, pt): rows, imported rows and details pages get their title and summary from TMDB in that language (server `TMDB_API_KEY`); untranslated titles keep the original. Season numbers stay visible ("Black Clover (Saison 2)"). In French, row names are French too.
+- **TorBox languages** (`tbAudio`, `tbSubs`, `tbOnly`): languages are read from release names (VF, VOSTFR, MULTI, ENG, dub, known English fansub groups), shown on each file, and preferred files are listed first; optionally only those are shown.
+- Password and key fields have a show/hide button.
+
