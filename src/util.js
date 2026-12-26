@@ -44,7 +44,7 @@ export async function fetchJson(url, { method = 'GET', headers = {}, body, timeo
     const text = await res.text().catch(() => '');
     throw new HttpError(res.status, `${method} ${new URL(url).host} -> ${res.status} ${text.slice(0, 200)}`);
   }
-  return res.json();
+  return res.status === 204 ? null : res.json();
 }
 
 // Run async mapper over items with limited concurrency.

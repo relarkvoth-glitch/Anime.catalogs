@@ -118,6 +118,15 @@ The "Other addons" card takes up to six catalog addons. Each picked catalog is s
 
 The settings page can add the addon to a Nuvio profile through Nuvio's public API (https://api.nuvio.tv, documented at nuvio.tv/docs/server-api). It runs in the browser only: the email and password go from the page to Nuvio, and only Nuvio's refresh token is kept in the browser's local storage. The page reads the profile's addon list, replaces any older Anime Catalogs link in place (or appends the permanent link), and pushes the full list back with `sync_push_addons`, keeping every other addon's name, order and on/off state.
 
+## Simkl history in AIOStreams
+
+Settings page, SIMKL card: **Sync my Simkl history with AIOStreams** (`watchSync`, off by default). The addon then acts as an AIOStreams tracker through its [`watch_state`](https://aiostreams.org/reference/addon-protocol/watch-state/) resource, in `src/watch-state.js`:
+
+- From Simkl: Continue Watching, watched anime episodes and films, dropped shows, and Plan to Watch as favourites.
+- To Simkl: start, pause and stop, watched and unwatched marks, and favourites added or removed.
+
+Simkl accounts connected before this existed are read-only; tap **Reconnect Simkl** once. Only playback in the AIOStreams app and other Jellyfin apps is sent. Ratings are not synced. Removing a favourite only removes a Plan to Watch title that was never started, because Simkl deletes a title's history along with it. Marking a film unwatched removes it from Simkl's lists, which is the only way Simkl offers. `node test/watch-state.js` tests all this offline.
+
 ## Rows for you, filters and sharing
 
 - **New episodes** and **Coming this week** (`mine.new`, `mine.soon`): shows on your Watching lists (Simkl, WeTrakr, AniList, MAL, combined through the id mapping) checked against AniList's airing schedule: aired in the last 14 days, or airing in the next 7.

@@ -2,7 +2,7 @@
 // Watchlists need a Client ID plus a user access token (PIN login on the
 // configure page). Create an app at https://simkl.com/settings/developer/
 import { fetchJson, memo, PAGE_SIZE } from '../util.js';
-import { simklFetch, simklConnected, simklIdentity } from '../simkl-auth.js';
+import { simklFetch, simklConnected, simklIdentity, simklCanWrite } from '../simkl-auth.js';
 
 const API = 'https://api.simkl.com';
 const DATA = 'https://data.simkl.in/discover/trending/anime';
@@ -130,6 +130,7 @@ export async function verifySimkl(cfg) {
   if (!cfg.simklClientId) return { ok: false, message: 'Missing Simkl app ID' };
   try {
     const json = await simklFetch(cfg, `${API}/users/settings?${params(cfg)}`);
+    if (cfg.watchSync && !(await simklCanWrite(cfg))) return { ok: false, message: 'Tap Reconnect Simkl to allow the AIOStreams sync to record what you watch' };
     return { ok: true, message: `Connected as ${json?.user?.name || 'your Simkl account'}` };
   } catch (err) {
     if (err.status === 412) return { ok: false, message: 'Simkl does not recognise this app ID' };

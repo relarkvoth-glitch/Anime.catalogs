@@ -4,6 +4,7 @@ import { SIMKL_GENRES } from './providers/simkl.js';
 import { isExternalId, validManifestUrl, externalManifestCatalogs, addonTag, MAX_IMPORTS } from './providers/external.js';
 import { META_ID_PREFIXES } from './providers/meta.js';
 import { bywNames } from './providers/byw.js';
+import { watchSyncOn, watchStateManifest } from './watch-state.js';
 
 export const VERSION = '1.0.0';
 
@@ -180,6 +181,8 @@ export function normalizeConfig(raw = {}) {
   cfg.mdblistAnimeOnly = raw.mdblistAnimeOnly !== false;
   // Row filters (discovery rows only; your own lists are never filtered).
   cfg.hideSeen = raw.hideSeen === true;
+  // Two-way Simkl history sync with AIOStreams (watch_state). Off unless asked for.
+  cfg.watchSync = raw.watchSync === true;
   // Titles and summaries in another language (TMDB), and row names in French.
   if (['fr', 'es', 'de', 'it', 'pt'].includes(raw.metaLang)) cfg.metaLang = raw.metaLang;
   // TorBox: preferred audio and subtitles, and whether to hide other files.
@@ -292,6 +295,7 @@ export async function buildManifest(cfg, baseUrl) {
   for (const [key, c] of extByKey) if (!cfg.catalogs.includes(key)) catalogs.push(c);
   if (cfg.metaLang === 'fr') for (const c of catalogs) c.name = frenchRowName(c.name);
   const types = [...new Set(['series', 'movie', ...catalogs.map((c) => c.type)])];
+  const ws = watchSyncOn(cfg) ? watchStateManifest() : null;
   return {
     id: 'community.anime.catalogs',
     version: VERSION,
@@ -306,7 +310,9 @@ export async function buildManifest(cfg, baseUrl) {
       ...(cfg.provideMeta ? [{ name: 'meta', types, idPrefixes: META_ID_PREFIXES }] : []),
       // Playback of files already in your TorBox library.
       ...(cfg.torboxKey && cfg.torboxStreams ? [{ name: 'stream', types: ['series', 'movie'], idPrefixes: ['tt', 'kitsu:'] }] : []),
+      ...(ws ? [ws.resource] : []),
     ],
+    ...(ws ? { watchState: ws.watchState } : {}),
     types,
     catalogs,
     behaviorHints: { configurable: true, configurationRequired: false },

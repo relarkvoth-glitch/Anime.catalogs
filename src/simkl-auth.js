@@ -44,7 +44,7 @@ async function postForm(path, params) {
 // Returns { v2: true, user_code, verification_uri, verification_uri_complete, expires_in, interval, handle }
 // or { v2: false } when the client ID is an older (AUTH V1) app.
 export async function deviceStart(clientId) {
-  const { status, json } = await postForm('/oauth2/device', { client_id: clientId, scope: 'media:read' });
+  const { status, json } = await postForm('/oauth2/device', { client_id: clientId, scope: 'media:read media:write' });
   if (status === 401 && /not enabled for OAuth 2\.0|invalid_client/i.test(JSON.stringify(json))) return { v2: false };
   if (status !== 200 || !json.device_code) throw new HttpError(status, json.error_description || json.error || `Simkl error ${status}`);
   return {
@@ -67,7 +67,7 @@ export async function devicePoll(clientId, handle) {
     device_code: deviceCode,
   });
   if (status === 200 && json.access_token) {
-    await storeAccess(json.refresh_token, json.access_token, json.expires_in);
+    await storeAccess(json.refresh_token, json.access_token, json.expires_in, json.scope);
     return { state: 'ok', refresh_token: json.refresh_token };
   }
   if (json.error === 'authorization_pending') return { state: 'pending' };
@@ -81,8 +81,8 @@ export async function devicePoll(clientId, handle) {
 const pathFor = (refresh) => `simkl-tokens/${crypto.createHash('sha256').update(refresh).digest('hex').slice(0, 32)}.json`;
 const hasStore = () => !!process.env.BLOB_READ_WRITE_TOKEN;
 
-async function storeAccess(refresh, access, expiresIn) {
-  const record = { access, expiresAt: Date.now() + (Number(expiresIn) || 7 * 86400) * 1000 };
+async function storeAccess(refresh, access, expiresIn, scope) {
+  const record = { access, expiresAt: Date.now() + (Number(expiresIn) || 7 * 86400) * 1000, scope };
   forget(`simkl:at:${refresh}`);
   memo(`simkl:at:${refresh}`, 30 * 60e3, () => record);
   if (hasStore()) {
@@ -110,19 +110,29 @@ async function readStored(refresh) {
 async function refreshAccess(clientId, refresh) {
   const { status, json } = await postForm('/oauth2/token', { grant_type: 'refresh_token', client_id: clientId, refresh_token: refresh });
   if (status !== 200 || !json.access_token) throw new HttpError(status === 400 ? 401 : status, 'Simkl sign-in expired. Tap Reconnect');
-  return storeAccess(refresh, json.access_token, json.expires_in);
+  // Refreshing never changes what a sign-in may do, so keep the known scope if it is not repeated.
+  const scope = json.scope ?? (await readStored(refresh))?.scope;
+  return storeAccess(refresh, json.access_token, json.expires_in, scope);
 }
 
 // Current access token for a refresh token; renews it a day before it expires.
-async function accessFor(clientId, refresh, { force = false } = {}) {
+async function recordFor(clientId, refresh) {
   const mkey = `simkl:at:${refresh}`;
-  if (force) forget(mkey);
-  const record = await memo(mkey, 30 * 60e3, async () => {
+  return memo(mkey, 30 * 60e3, async () => {
     const stored = await readStored(refresh);
     if (stored && stored.expiresAt - Date.now() > 24 * 3600e3) return stored;
     return refreshAccess(clientId, refresh);
   });
-  return record.access;
+}
+const accessFor = async (clientId, refresh) => (await recordFor(clientId, refresh)).access;
+
+// Whether this sign-in may change the account. Sign-ins made before the AIOStreams sync
+// existed are read-only, and Simkl only widens them by signing in again.
+export async function simklCanWrite(cfg) {
+  if (!cfg.simklRefresh) return !!cfg.simklToken;
+  const known = (await recordFor(cfg.simklClientId, cfg.simklRefresh)).scope;
+  const scope = known ?? (await refreshAccess(cfg.simklClientId, cfg.simklRefresh)).scope;
+  return String(scope || '').includes('media:write');
 }
 
 // Authorized JSON request to the Simkl API for this addon config.

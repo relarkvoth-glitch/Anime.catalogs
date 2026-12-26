@@ -25,6 +25,7 @@ import { mineCatalog, filterMask, filtersOn, idsOfMetaId } from './personal.js';
 import { anilistCustom } from './providers/anilist.js';
 import { wetrakrQuota } from './providers/wetrakr.js';
 import { loadBackup } from './backup.js';
+import { watchSyncOn, pull as watchPull, push as watchPush, pushStatus } from './watch-state.js';
 import { localizeMetas, localizeMeta } from './translate.js';
 import { saveTemplate, loadTemplate } from './profiles.js';
 
@@ -77,13 +78,13 @@ async function resolveConfig(seg) {
   return decodeConfig(seg);
 }
 
-async function readBody(req) {
+async function readBody(req, limit = 64 * 1024) {
   if (req.body !== undefined) return typeof req.body === 'string' ? JSON.parse(req.body) : req.body; // Vercel pre-parses
   const chunks = [];
   let size = 0;
   for await (const c of req) {
     size += c.length;
-    if (size > 64 * 1024) throw new Error('Body too large');
+    if (size > limit) throw new Error('Body too large');
     chunks.push(c);
   }
   return JSON.parse(Buffer.concat(chunks).toString() || '{}');
@@ -471,6 +472,43 @@ export async function handle(req, res) {
       } catch (err) {
         console.error('[torbox play]', err.message);
         return send(res, 502, { error: 'TorBox could not provide this file right now' });
+      }
+    }
+
+    // AIOStreams watch history sync (Simkl).
+    const watchRoute = path.match(/^\/([^/]+)\/watch_state\/(?:(pull)|push\/([^/]+)\/([^/]+?))\.json$/);
+    if (watchRoute) {
+      const [, seg, isPull, wType] = watchRoute;
+      const none = { 'Cache-Control': 'no-store' };
+      let wCfg;
+      try {
+        wCfg = effectiveConfig(await resolveConfig(seg));
+      } catch (err) {
+        return send(res, err.status === 404 ? 404 : profileIdOf(seg) ? 503 : 400, { error: 'Settings could not be loaded' }, none);
+      }
+      if (!watchSyncOn(wCfg)) return send(res, 404, { error: 'The AIOStreams sync is off in this addon' }, none);
+      if (isPull) {
+        try {
+          return send(res, 200, await watchPull(wCfg, url.searchParams.get('since') || ''), none);
+        } catch (err) {
+          console.error('[watch-state pull]', err.message);
+          return send(res, err.status === 401 ? 401 : 503, { error: 'Simkl could not be read right now' }, none);
+        }
+      }
+      if (req.method !== 'POST') return send(res, 405, { error: 'Use POST' }, none);
+      let ev;
+      try {
+        ev = await readBody(req, 512 * 1024);
+      } catch {
+        return send(res, 400, { error: 'Unreadable event' }, none);
+      }
+      try {
+        await watchPush(wCfg, decodeURIComponent(wType), ev || {});
+        return send(res, 200, { ok: true }, none);
+      } catch (err) {
+        const status = pushStatus(err);
+        console.error(`[watch-state ${ev?.event}]`, err.message);
+        return send(res, status, { error: 'Simkl did not accept this event' }, { ...none, ...(status === 429 || status === 503 ? { 'Retry-After': '30' } : {}) });
       }
     }
 

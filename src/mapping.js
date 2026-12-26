@@ -32,6 +32,8 @@ export function loadMapping() {
         imdb: firstImdb(e.imdb_id),
         tvdb: e.tvdb_id,
         tvdbSeason: e.season?.tvdb,
+        tvdbOffset: e.episode_offset?.tvdb,
+        simkl: e.simkl_id,
         type: e.type,
       };
       if (entry.anilist) anilist.set(entry.anilist, entry);

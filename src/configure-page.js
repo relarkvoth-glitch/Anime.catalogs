@@ -344,6 +344,8 @@ export function renderConfigure({ catalogs, cfg, encrypted, server = {}, profile
         <input type="hidden" id="simklRefresh">
         <div class="pin" id="simklPin" hidden></div>
         <div class="check" id="check-simkl"></div>
+        <label class="tick"><input type="checkbox" id="watchSync"> Sync my Simkl history with AIOStreams</label>
+        <p class="hint">Continue Watching, watched episodes and Plan to Watch show up in AIOStreams, and what you watch there is saved to this Simkl account. Works in the AIOStreams app and other Jellyfin apps.</p>
         <details class="more" id="simklAppBox">
           <summary>Use your own Simkl app</summary>
           <p class="hint">Only needed if Connect asks for it. Create one at <a href="https://simkl.com/settings/developer/new/" target="_blank" rel="noopener">simkl.com</a> and paste its Client ID.</p>
@@ -666,6 +668,7 @@ window.__start = (CFG, EDIT_CODE) => {
   $('torboxStreams').checked = CFG.torboxStreams !== false;
   $('mdblistAnimeOnly').checked = CFG.mdblistAnimeOnly !== false;
   $('hideSeen').checked = !!CFG.hideSeen;
+  $('watchSync').checked = !!CFG.watchSync;
   $('hideKids').checked = !!CFG.hideKids;
   $('minScore').value = String(CFG.minScore || 0);
 
@@ -941,6 +944,7 @@ window.__start = (CFG, EDIT_CODE) => {
       extUrls: addons.map((a) => a.url),
       customRows: CATS.filter((c) => c.group === 'custom').map((c) => c.spec),
       hideSeen: $('hideSeen').checked,
+      watchSync: $('watchSync').checked,
       hideKids: $('hideKids').checked,
       minScore: Number($('minScore').value) || 0,
     };
@@ -1416,6 +1420,7 @@ window.__start = (CFG, EDIT_CODE) => {
   async function runCheck(service) {
     const body = { service };
     for (const f of CHECK_FIELDS[service]) if (val(f)) body[f] = val(f);
+    if (service === 'simkl') body.watchSync = $('watchSync').checked;
     const seqNo = (checkSeq[service] = (checkSeq[service] || 0) + 1);
     showCheck('check-' + service, 'busy', 'Checking…');
     try {
@@ -1428,6 +1433,7 @@ window.__start = (CFG, EDIT_CODE) => {
       if (seqNo === checkSeq[service]) showCheck('check-' + service, 'bad', 'Could not check: ' + e.message);
     }
   }
+  $('watchSync').addEventListener('change', () => { update(); runCheck('simkl'); });
   const SERVICE_OF = {};
   for (const [svc, fs] of Object.entries(CHECK_FIELDS)) for (const f of fs) (SERVICE_OF[f] = SERVICE_OF[f] || []).push(svc);
 
